@@ -16,6 +16,7 @@ use crate::Bytes;
 ///
 /// When used as outputs, the fields will contain the results of evaluating
 /// the PRF.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare(swift = "Equatable, Hashable"))]
@@ -36,6 +37,7 @@ pub struct AuthenticationExtensionsPrfValues {
 /// BufferSources of any length to 32-byte BufferSources.
 ///
 /// <https://w3c.github.io/webauthn/#prf-extension>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare)]
@@ -60,6 +62,7 @@ pub struct AuthenticationExtensionsPrfInputs {
 /// Outputs from the pseudo-random function extension.
 ///
 /// See [`AuthenticationExtensionsPrfInputs`] for details.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare(swift = "Equatable, Hashable"))]

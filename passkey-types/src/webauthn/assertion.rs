@@ -30,6 +30,7 @@ pub type AuthenticatedPublicKeyCredential = PublicKeyCredential<AuthenticatorAss
 /// Its `challenge` member MUST be present, while its other members are OPTIONAL.
 ///
 /// <https://w3c.github.io/webauthn/#dictdef-publickeycredentialrequestoptions>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare)]
@@ -172,6 +173,7 @@ pub struct PublicKeyCredentialRequestOptions {
 /// <https://w3c.github.io/webauthn/#sctn-credentialrequestoptions-extension>
 ///
 /// [`navigator.credentials.get`]: https://developer.mozilla.org/en-US/docs/Web/API/CredentialsContainer/get
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare)]
@@ -187,6 +189,7 @@ pub struct CredentialRequestOptions {
 /// specific transaction.
 ///
 /// <https://w3c.github.io/webauthn/#iface-authenticatorassertionresponse>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare(swift = "Equatable, Hashable"))]

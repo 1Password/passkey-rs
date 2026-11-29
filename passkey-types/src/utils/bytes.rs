@@ -18,9 +18,16 @@ use super::encoding;
 ///
 /// It also supports deserializing from `base64` and `base64url` formatted strings.
 #[cfg_attr(feature = "typeshare", typeshare(transparent))]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, PartialEq, Eq, Clone, Hash)]
 #[repr(transparent)]
-pub struct Bytes(Vec<u8>);
+pub struct Bytes(
+    #[cfg_attr(
+        all(feature = "schemars", feature = "serialize_bytes_as_base64_string"),
+        schemars(with = "String")
+    )]
+    Vec<u8>,
+);
 
 impl Deref for Bytes {
     type Target = Vec<u8>;

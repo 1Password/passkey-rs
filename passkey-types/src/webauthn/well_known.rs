@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 /// The payload hosted by a relying party to augment their WebAuthn experience.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Deserialize)]
 pub struct WellKnown {
     /// Should the relying party wish to re-use an rpId accross multiple origin domains
