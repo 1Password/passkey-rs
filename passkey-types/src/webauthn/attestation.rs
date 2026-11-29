@@ -36,6 +36,7 @@ pub type CreatedPublicKeyCredential = PublicKeyCredential<AuthenticatorAttestati
 /// <https://w3c.github.io/webauthn/#sctn-credentialcreationoptions-extension>
 ///
 /// [`navigator.credentials.create`]: https://developer.mozilla.org/en-US/docs/Web/API/CredentialsContainer/create
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare)]
@@ -47,6 +48,7 @@ pub struct CredentialCreationOptions {
 /// This defines the request for creating a [`PublicKeyCredential`].
 ///
 /// <https://w3c.github.io/webauthn/#dictdef-publickeycredentialcreationoptions>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare)]
@@ -171,6 +173,7 @@ pub struct PublicKeyCredentialCreationOptions {
 /// This type is used to supply additional Relying Party attributes when creating a new credential.
 ///
 /// <https://w3c.github.io/webauthn/#dictdef-publickeycredentialrpentity>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[cfg_attr(feature = "typeshare", typeshare)]
 pub struct PublicKeyCredentialRpEntity {
@@ -224,6 +227,7 @@ pub struct PublicKeyCredentialRpEntity {
 /// [RFC8266]: https://www.rfc-editor.org/rfc/rfc8266
 /// [RFC8264]: https://www.rfc-editor.org/rfc/rfc8264
 /// [Lang]: https://w3c.github.io/webauthn/#sctn-strings-langdir
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare)]
@@ -276,6 +280,7 @@ pub struct PublicKeyCredentialUserEntity {
 /// This type is used to supply additional parameters when creating a new credential.
 ///
 /// <https://w3c.github.io/webauthn/#dictdef-publickeycredentialparameters>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "typeshare", typeshare)]
 pub struct PublicKeyCredentialParameters {
@@ -294,6 +299,7 @@ pub struct PublicKeyCredentialParameters {
     /// >       sent over a low-bandwidth link.
     #[serde(with = "i64_to_iana")]
     #[cfg_attr(feature = "typeshare", typeshare(serialized_as = "I54"))]
+    #[cfg_attr(feature = "schemars", schemars(with = "i64"))]
     // because i64 fails for js
     pub alg: iana::Algorithm,
 }
@@ -365,6 +371,7 @@ impl From<iana::Algorithm> for PublicKeyCredentialParameters {
 /// <https://w3c.github.io/webauthn/#dictdef-authenticatorselectioncriteria>
 ///
 /// [Relying Parties]: https://w3c.github.io/webauthn/#webauthn-relying-party
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare)]
@@ -427,6 +434,7 @@ pub struct AuthenticatorSelectionCriteria {
 /// <https://w3c.github.io/webauthn/#enumdef-residentkeyrequirement>
 ///
 /// [discoverable credential]: https://w3c.github.io/webauthn/#client-side-discoverable-credential
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "typeshare", typeshare(serialized_as = "String"))]
@@ -464,6 +472,7 @@ pub enum ResidentKeyRequirement {
 /// <https://w3c.github.io/webauthn/#enumdef-attestationconveyancepreference>
 ///
 /// [attestation conveyance]: https://w3c.github.io/webauthn/#attestation-conveyance
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "typeshare", typeshare(serialized_as = "String"))]
@@ -513,6 +522,7 @@ pub enum AttestationConveyancePreference {
 ///
 /// [1]: https://www.iana.org/assignments/webauthn/webauthn.xhtml#webauthn-attestation-statement-format-ids
 /// [2]: https://w3c.github.io/webauthn/#sctn-attstn-fmt-ids
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 #[cfg_attr(feature = "typeshare", typeshare)]
@@ -555,6 +565,7 @@ pub enum AttestationStatementFormatIdentifiers {
 /// <https://w3c.github.io/webauthn/#iface-authenticatorattestationresponse>
 ///
 /// [Relying Party]: https://w3c.github.io/webauthn/#relying-party
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare(swift = "Equatable, Hashable"))]
@@ -618,6 +629,7 @@ pub struct AuthenticatorAttestationResponse {
 /// <https://w3c.github.io/webauthn/#dictionary-client-data>
 ///
 /// [5.8.1.1 Serialization]: https://w3c.github.io/webauthn/#clientdatajson-serialization
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectedClientData<E = ()>
@@ -667,6 +679,7 @@ where
 }
 
 /// Used to limit the values of [`CollectedClientData::ty`] and serializes to static strings.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "typeshare", typeshare)]
 pub enum ClientDataType {

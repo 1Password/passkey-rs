@@ -21,6 +21,7 @@ use crate::webauthn::{
 /// type of the authenticator.
 ///
 /// <https://w3c.github.io/webauthn/#enumdef-publickeycredentialtype>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 #[cfg_attr(feature = "typeshare", typeshare(serialized_as = "String"))]
@@ -41,6 +42,7 @@ pub enum PublicKeyCredentialType {
 /// It is recommended to ignore any credential whose type is [`PublicKeyCredentialType::Unknown`]
 ///
 /// <https://w3c.github.io/webauthn/#dictdef-publickeycredentialdescriptor>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "typeshare", typeshare)]
 pub struct PublicKeyCredentialDescriptor {
@@ -92,6 +94,7 @@ impl PublicKeyCredentialDescriptor {
 /// <https://w3c.github.io/webauthn/#enumdef-userverificationrequirement>
 ///
 /// [user verification]: https://w3c.github.io/webauthn/#user-verification
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "typeshare", typeshare(serialized_as = "String"))]
@@ -118,6 +121,7 @@ pub enum UserVerificationRequirement {
 /// the supported transports for a [`PublicKeyCredential`] via [`AuthenticatorAttestationResponse::transports`].
 ///
 /// <https://w3c.github.io/webauthn/#enum-transport>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "typeshare", typeshare(serialized_as = "String"))]
@@ -149,6 +153,7 @@ pub enum AuthenticatorTransport {
 /// authenticator attachment modality used to complete a registration or authentication ceremony.
 ///
 /// <https://w3c.github.io/webauthn/#enumdef-authenticatorattachment>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 #[cfg_attr(feature = "typeshare", typeshare(serialized_as = "String"))]
@@ -181,6 +186,7 @@ pub enum AuthenticatorAttachment {
 /// such a request.)
 ///
 /// <https://w3c.github.io/webauthn/#enum-hints>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 #[cfg_attr(feature = "typeshare", typeshare(serialized_as = "String"))]

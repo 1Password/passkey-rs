@@ -251,6 +251,9 @@ jobs:
       - name: Run tests with `linux` feature
         run: rustup run ${{ env.rust }} cargo test --features "linux,passkey-client/tokio,passkey-authenticator/tokio,${{ matrix.backend }}"
 
+      - name: Run tests with `schemars` feature
+        run: rustup run ${{ env.rust }} cargo test -p passkey-types --features schemars
+
   test-crypto-backend-compatibility:
     name: Test-Crypto-Backend-Compatibility
     runs-on: ubuntu-24.04

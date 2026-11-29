@@ -12,6 +12,7 @@ use crate::webauthn::PublicKeyCredential;
 /// <https://w3c.github.io/webauthn/#sctn-authenticator-credential-properties-extension>
 ///
 /// [Relying Party]: https://w3c.github.io/webauthn/#relying-party
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare(swift = "Equatable, Hashable"))]

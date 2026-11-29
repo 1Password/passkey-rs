@@ -17,6 +17,9 @@ mod well_known;
 // re-export types
 pub use self::{assertion::*, attestation::*, common::*, extensions::*, well_known::*};
 
+#[cfg(all(test, feature = "schemars"))]
+mod schemars_tests;
+
 mod sealed {
     pub trait Sealed {}
 
@@ -37,6 +40,7 @@ impl AuthenticatorResponse for AuthenticatorAttestationResponse {}
 /// * Credential assertion: [AuthenticatedPublicKeyCredential]
 ///
 /// <https://w3c.github.io/webauthn/#iface-pkcredential>
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(

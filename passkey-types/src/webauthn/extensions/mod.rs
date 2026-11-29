@@ -17,6 +17,7 @@ use crate::webauthn::PublicKeyCredential;
 /// <https://w3c.github.io/webauthn/#dictdef-authenticationextensionsclientinputs>
 ///
 /// [WebAuthn Extensions]: https://w3c.github.io/webauthn/#webauthn-extensions
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare)]
@@ -72,6 +73,7 @@ impl AuthenticationExtensionsClientInputs {
 /// <https://w3c.github.io/webauthn/#dictdef-authenticationextensionsclientoutputs>
 ///
 /// [WebAuthn Extensions]: https://w3c.github.io/webauthn/#webauthn-extensions
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typeshare", typeshare(swift = "Equatable, Hashable"))]
