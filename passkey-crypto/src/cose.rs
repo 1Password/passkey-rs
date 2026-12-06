@@ -17,6 +17,7 @@ pub const ML_DSA_SEED_LEN: usize = 32;
 pub enum Ec2Curve {
     P256,
     P384,
+    P521,
 }
 
 /// A validation token that the cose key matches the expected cose algorithm
@@ -33,6 +34,7 @@ impl Ec2Curve {
         match self {
             Self::P256 => iana::EllipticCurve::P_256,
             Self::P384 => iana::EllipticCurve::P_384,
+            Self::P521 => iana::EllipticCurve::P_521,
         }
     }
 
@@ -40,6 +42,7 @@ impl Ec2Curve {
         match self {
             Self::P256 => 32,
             Self::P384 => 48,
+            Self::P521 => 66,
         }
     }
 

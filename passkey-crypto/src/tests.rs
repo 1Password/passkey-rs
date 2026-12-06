@@ -46,6 +46,29 @@ const P384_Y: [u8; 48] = [
     0x28, 0x8b, 0x23, 0x1c, 0x3a, 0xe0, 0xd4, 0xfe, 0x73, 0x44, 0xfd, 0x25, 0x33, 0x26, 0x47, 0x20,
 ];
 
+// RFC 6979 §A.2.7 P-521 test key.
+const P521_D: [u8; 66] = [
+    0x00, 0xfa, 0xd0, 0x6d, 0xaa, 0x62, 0xba, 0x3b, 0x25, 0xd2, 0xfb, 0x40, 0x13, 0x3d, 0xa7, 0x57,
+    0x20, 0x5d, 0xe6, 0x7f, 0x5b, 0xb0, 0x01, 0x8f, 0xee, 0x8c, 0x86, 0xe1, 0xb6, 0x8c, 0x7e, 0x75,
+    0xca, 0xa8, 0x96, 0xeb, 0x32, 0xf1, 0xf4, 0x7c, 0x70, 0x85, 0x58, 0x36, 0xa6, 0xd1, 0x6f, 0xcc,
+    0x14, 0x66, 0xf6, 0xd8, 0xfb, 0xec, 0x67, 0xdb, 0x89, 0xec, 0x0c, 0x08, 0xb0, 0xe9, 0x96, 0xb8,
+    0x35, 0x38,
+];
+const P521_X: [u8; 66] = [
+    0x01, 0x89, 0x45, 0x50, 0xd0, 0x78, 0x59, 0x32, 0xe0, 0x0e, 0xaa, 0x23, 0xb6, 0x94, 0xf2, 0x13,
+    0xf8, 0xc3, 0x12, 0x1f, 0x86, 0xdc, 0x97, 0xa0, 0x4e, 0x5a, 0x71, 0x67, 0xdb, 0x4e, 0x5b, 0xcd,
+    0x37, 0x11, 0x23, 0xd4, 0x6e, 0x45, 0xdb, 0x6b, 0x5d, 0x53, 0x70, 0xa7, 0xf2, 0x0f, 0xb6, 0x33,
+    0x15, 0x5d, 0x38, 0xff, 0xa1, 0x6d, 0x2b, 0xd7, 0x61, 0xdc, 0xac, 0x47, 0x4b, 0x9a, 0x2f, 0x50,
+    0x23, 0xa4,
+];
+const P521_Y: [u8; 66] = [
+    0x00, 0x49, 0x31, 0x01, 0xc9, 0x62, 0xcd, 0x4d, 0x2f, 0xdd, 0xf7, 0x82, 0x28, 0x5e, 0x64, 0x58,
+    0x41, 0x39, 0xc2, 0xf9, 0x1b, 0x47, 0xf8, 0x7f, 0xf8, 0x23, 0x54, 0xd6, 0x63, 0x0f, 0x74, 0x6a,
+    0x28, 0xa0, 0xdb, 0x25, 0x74, 0x1b, 0x5b, 0x34, 0xa8, 0x28, 0x00, 0x8b, 0x22, 0xac, 0xc2, 0x3f,
+    0x92, 0x4f, 0xaa, 0xfb, 0xd4, 0xd3, 0x3f, 0x81, 0xea, 0x66, 0x95, 0x6d, 0xfe, 0xaa, 0x2b, 0xfd,
+    0xfc, 0xf5,
+];
+
 // RFC 8032 §7.1 test 2 Ed25519 keypair.
 const ED25519_SEED: [u8; 32] = [
     0x4c, 0xcd, 0x08, 0x9b, 0x28, 0xff, 0x96, 0xda, 0x9d, 0xb6, 0xc3, 0x46, 0xec, 0x11, 0x4e, 0x0f,
@@ -87,6 +110,23 @@ fn p384_priv_cose() -> CoseKey {
         P384_D.to_vec(),
     )
     .algorithm(iana::Algorithm::ES384)
+    .build()
+}
+
+fn p521_pub_cose() -> CoseKey {
+    CoseKeyBuilder::new_ec2_pub_key(iana::EllipticCurve::P_521, P521_X.to_vec(), P521_Y.to_vec())
+        .algorithm(iana::Algorithm::ES512)
+        .build()
+}
+
+fn p521_priv_cose() -> CoseKey {
+    CoseKeyBuilder::new_ec2_priv_key(
+        iana::EllipticCurve::P_521,
+        P521_X.to_vec(),
+        P521_Y.to_vec(),
+        P521_D.to_vec(),
+    )
+    .algorithm(iana::Algorithm::ES512)
     .build()
 }
 
@@ -169,6 +209,14 @@ fn p384_public_der_from_cose_matches() {
 }
 
 #[test]
+fn p521_public_der_from_cose_matches() {
+    let cose = p521_pub_cose();
+    let aws = AwsLcRsPublicKey::der_from_cose_key(&cose).unwrap();
+    let rc = RustCryptoPublicKey::der_from_cose_key(&cose).unwrap();
+    assert_eq!(aws, rc);
+}
+
+#[test]
 fn ed25519_public_der_from_cose_matches() {
     let cose = ed25519_pub_cose();
     let aws = AwsLcRsPublicKey::der_from_cose_key(&cose).unwrap();
@@ -198,6 +246,16 @@ fn p384_secret_public_key_matches() {
 }
 
 #[test]
+fn p521_secret_public_key_matches() {
+    let cose = p521_priv_cose();
+    let aws_sec = AwsLcRsSecretKey::from_cose_key(&cose).unwrap();
+    let rc_sec = RustCryptoSecretKey::from_cose_key(&cose).unwrap();
+    let expected = p521_pub_cose();
+    assert_eq!(aws_sec.public_key().to_cose_key(), expected);
+    assert_eq!(rc_sec.public_key().to_cose_key(), expected);
+}
+
+#[test]
 fn ed25519_secret_public_key_matches() {
     let cose = ed25519_priv_cose();
     let aws_sec = AwsLcRsSecretKey::from_cose_key(&cose).unwrap();
@@ -219,6 +277,15 @@ fn p256_secret_to_cose_matches() {
 #[test]
 fn p384_secret_to_cose_matches() {
     let cose = p384_priv_cose();
+    let aws_sec = AwsLcRsSecretKey::from_cose_key(&cose).unwrap();
+    let rc_sec = RustCryptoSecretKey::from_cose_key(&cose).unwrap();
+    assert_eq!(aws_sec.to_cose_key(), cose);
+    assert_eq!(rc_sec.to_cose_key(), cose);
+}
+
+#[test]
+fn p521_secret_to_cose_matches() {
+    let cose = p521_priv_cose();
     let aws_sec = AwsLcRsSecretKey::from_cose_key(&cose).unwrap();
     let rc_sec = RustCryptoSecretKey::from_cose_key(&cose).unwrap();
     assert_eq!(aws_sec.to_cose_key(), cose);
@@ -275,6 +342,19 @@ fn p384_sign_rust_crypto_verify_aws_lc_rs() {
 }
 
 #[test]
+fn p521_sign_rust_crypto_verify_aws_lc_rs() {
+    let cose = p521_priv_cose();
+    let mut rc_sec = RustCryptoSecretKey::from_cose_key(&cose).unwrap();
+    let aws_pub = AwsLcRsSecretKey::from_cose_key(&cose).unwrap().public_key();
+    for msg in TEST_MESSAGES {
+        let sig = rc_sec.sign(msg);
+        aws_pub
+            .verify(msg, &sig)
+            .expect("aws-lc-rs must verify a RustCrypto P-521 signature");
+    }
+}
+
+#[test]
 fn p256_sign_aws_lc_rs_verify_rust_crypto() {
     let cose = p256_priv_cose();
     let mut aws_sec = AwsLcRsSecretKey::from_cose_key(&cose).unwrap();
@@ -301,6 +381,21 @@ fn p384_sign_aws_lc_rs_verify_rust_crypto() {
         rc_pub
             .verify(msg, &sig)
             .expect("RustCrypto must verify an aws-lc-rs P-384 signature");
+    }
+}
+
+#[test]
+fn p521_sign_aws_lc_rs_verify_rust_crypto() {
+    let cose = p521_priv_cose();
+    let mut aws_sec = AwsLcRsSecretKey::from_cose_key(&cose).unwrap();
+    let rc_pub = RustCryptoSecretKey::from_cose_key(&cose)
+        .unwrap()
+        .public_key();
+    for msg in TEST_MESSAGES {
+        let sig = aws_sec.sign(msg);
+        rc_pub
+            .verify(msg, &sig)
+            .expect("RustCrypto must verify an aws-lc-rs P-521 signature");
     }
 }
 
@@ -441,13 +536,14 @@ fn ml_dsa_cross_backend_sign_verify() {
 mod pkcs8_keys;
 use crate::Pkcs8;
 use pkcs8_keys::{
-    ED25519_PKCS8, MLDSA44_PKCS8, MLDSA65_PKCS8, MLDSA87_PKCS8, P256_PKCS8, P384_PKCS8,
+    ED25519_PKCS8, MLDSA44_PKCS8, MLDSA65_PKCS8, MLDSA87_PKCS8, P256_PKCS8, P384_PKCS8, P521_PKCS8,
 };
 
 #[derive(Debug)]
 pub enum KeyAlgorithm {
     P256,
     P384,
+    P521,
     Ed25519,
     MlDsa44,
     MlDsa65,
@@ -519,9 +615,21 @@ fn p384_pkcs8_cross_verify() {
 }
 
 #[test]
+fn p521_pkcs8_cross_verify() {
+    pkcs8_cross_verify(KeyAlgorithm::P521, &P521_PKCS8);
+}
+
+#[test]
 fn p384_cross_verify() {
     for algorithm in [iana::Algorithm::ES384, iana::Algorithm::ESP384] {
         ec2_cross_verify(algorithm, KeyAlgorithm::P384);
+    }
+}
+
+#[test]
+fn p521_cross_verify() {
+    for algorithm in [iana::Algorithm::ES512, iana::Algorithm::ESP512] {
+        ec2_cross_verify(algorithm, KeyAlgorithm::P521);
     }
 }
 

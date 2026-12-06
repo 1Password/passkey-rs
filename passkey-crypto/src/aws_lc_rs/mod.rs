@@ -22,10 +22,11 @@ use aws_lc_rs::{
     rand::SystemRandom,
     signature::{
         ECDSA_P256_SHA256_ASN1, ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P384_SHA384_ASN1,
-        ECDSA_P384_SHA384_ASN1_SIGNING, ED25519, EcdsaKeyPair, EcdsaSigningAlgorithm,
-        EcdsaVerificationAlgorithm, Ed25519KeyPair, KeyPair, ML_DSA_44, ML_DSA_44_SIGNING,
-        ML_DSA_65, ML_DSA_65_SIGNING, ML_DSA_87, ML_DSA_87_SIGNING, ParsedPublicKey, PqdsaKeyPair,
-        PqdsaSigningAlgorithm, PqdsaVerificationAlgorithm, UnparsedPublicKey,
+        ECDSA_P384_SHA384_ASN1_SIGNING, ECDSA_P521_SHA512_ASN1, ECDSA_P521_SHA512_ASN1_SIGNING,
+        ED25519, EcdsaKeyPair, EcdsaSigningAlgorithm, EcdsaVerificationAlgorithm, Ed25519KeyPair,
+        KeyPair, ML_DSA_44, ML_DSA_44_SIGNING, ML_DSA_65, ML_DSA_65_SIGNING, ML_DSA_87,
+        ML_DSA_87_SIGNING, ParsedPublicKey, PqdsaKeyPair, PqdsaSigningAlgorithm,
+        PqdsaVerificationAlgorithm, UnparsedPublicKey,
     },
 };
 
@@ -339,6 +340,7 @@ impl Pkcs8 for AwsLcRsSecretKey {
         for (curve, algorithm) in [
             (Ec2Curve::P256, iana::Algorithm::ES256),
             (Ec2Curve::P384, iana::Algorithm::ES384),
+            (Ec2Curve::P521, iana::Algorithm::ES512),
         ] {
             if let Ok(key_pair) = EcdsaKeyPair::from_pkcs8(curve.sign_algorithm(), pkcs8) {
                 return Ok(Self(AwsLcRsSecretKeyInner::Ecdsa {
@@ -402,6 +404,13 @@ impl PartialEq<AwsLcRsSecretKey> for crate::tests::KeyAlgorithm {
                 Self::P384,
                 AwsLcRsSecretKeyInner::Ecdsa {
                     curve: Ec2Curve::P384,
+                    ..
+                },
+            )
+            | (
+                Self::P521,
+                AwsLcRsSecretKeyInner::Ecdsa {
+                    curve: Ec2Curve::P521,
                     ..
                 },
             )
@@ -491,6 +500,8 @@ impl CryptoBackend for AwsLcRsBackend {
             iana::Algorithm::ESP256,
             iana::Algorithm::ES384,
             iana::Algorithm::ESP384,
+            iana::Algorithm::ES512,
+            iana::Algorithm::ESP512,
             iana::Algorithm::EdDSA,
             iana::Algorithm::Ed25519,
             iana::Algorithm::ML_DSA_44,
@@ -535,6 +546,7 @@ impl Ec2Curve {
         match algorithm {
             iana::Algorithm::ES256 | iana::Algorithm::ESP256 => Some(Self::P256),
             iana::Algorithm::ES384 | iana::Algorithm::ESP384 => Some(Self::P384),
+            iana::Algorithm::ES512 | iana::Algorithm::ESP512 => Some(Self::P521),
             _ => None,
         }
     }
@@ -543,6 +555,7 @@ impl Ec2Curve {
         match self {
             Self::P256 => &ECDSA_P256_SHA256_ASN1_SIGNING,
             Self::P384 => &ECDSA_P384_SHA384_ASN1_SIGNING,
+            Self::P521 => &ECDSA_P521_SHA512_ASN1_SIGNING,
         }
     }
 
@@ -550,6 +563,7 @@ impl Ec2Curve {
         match self {
             Self::P256 => &ECDSA_P256_SHA256_ASN1,
             Self::P384 => &ECDSA_P384_SHA384_ASN1,
+            Self::P521 => &ECDSA_P521_SHA512_ASN1,
         }
     }
 }
