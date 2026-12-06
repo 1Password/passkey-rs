@@ -1,6 +1,6 @@
 [package]
 name = "passkey-client"
-version = "0.6.0"
+version = "0.6.1"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,16 @@ license.workspace = true
 keywords.workspace = true
 categories.workspace = true
 include = ["../LICENSE-APACHE", "../LICENSE-MIT", "src/"]
+
+[features]
+android-asset-validation = ["dep:nom"]
+linux = ["dep:tokio", "passkey-authenticator/linux", "tokio/rt"]
+testable = ["dep:mockall"]
+tokio = ["dep:tokio"]
+typeshare = ["dep:typeshare", "passkey-types/typeshare"]
+windows = ["dep:windows-sys"]
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
 ciborium = "0.2"
@@ -38,16 +48,6 @@ passkey-authenticator = { path = "../passkey-authenticator", version = "0.6", fe
 ] }
 passkey-crypto = { path = "../passkey-crypto", version = "0.1" }
 tokio = { version = "1", features = ["macros", "rt"] }
-
-[features]
-android-asset-validation = ["dep:nom"]
-linux = ["dep:tokio", "passkey-authenticator/linux", "tokio/rt"]
-testable = ["dep:mockall"]
-tokio = ["dep:tokio"]
-typeshare = ["dep:typeshare", "passkey-types/typeshare"]
-windows = ["dep:windows-sys"]
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lints]
 workspace = true

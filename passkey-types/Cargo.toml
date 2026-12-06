@@ -1,6 +1,6 @@
 [package]
 name = "passkey-types"
-version = "0.6.0"
+version = "0.6.1"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,12 @@ license.workspace = true
 keywords.workspace = true
 categories.workspace = true
 include = ["../LICENSE-APACHE", "../LICENSE-MIT", "src/"]
+
+[features]
+default = []
+serialize_bytes_as_base64_string = []
+testable = []
+typeshare = ["dep:typeshare"]
 
 [dependencies]
 bitflags = "2"
@@ -27,12 +33,6 @@ zeroize = { version = "1", features = ["zeroize_derive"] }
 
 [dev-dependencies]
 passkey-crypto = { path = "../passkey-crypto", version = "0.1" }
-
-[features]
-default = []
-serialize_bytes_as_base64_string = []
-testable = []
-typeshare = ["dep:typeshare"]
 
 [lints]
 workspace = true

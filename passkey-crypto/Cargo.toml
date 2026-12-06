@@ -1,6 +1,6 @@
 [package]
 name = "passkey-crypto"
-version = "0.1.1"
+version = "0.1.2"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,13 @@ license.workspace = true
 keywords.workspace = true
 categories.workspace = true
 include = ["../LICENSE-APACHE", "../LICENSE-MIT", "src/"]
+
+[features]
+default = ["rust-crypto"]
+aws-lc-rs = ["dep:aws-lc-rs", "dep:zeroize"]
+js = ["getrandom/wasm_js"]
+rand = ["dep:getrandom", "dep:rand"]
+rust-crypto = ["dep:ed25519-dalek", "dep:hmac", "dep:ml-dsa", "dep:p256", "dep:p384", "dep:p521", "dep:sha2", "dep:signature", "dep:zeroize", "rand"]
 
 [dependencies]
 aws-lc-rs = { version = "1.18", optional = true }
@@ -29,13 +36,6 @@ zeroize = { version = "1", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.4", optional = true }
-
-[features]
-default = ["rust-crypto"]
-aws-lc-rs = ["dep:aws-lc-rs", "dep:zeroize"]
-js = ["getrandom/wasm_js"]
-rand = ["dep:getrandom", "dep:rand"]
-rust-crypto = ["dep:ed25519-dalek", "dep:hmac", "dep:ml-dsa", "dep:p256", "dep:p384", "dep:p521", "dep:sha2", "dep:signature", "dep:zeroize", "rand"]
 
 [lints]
 workspace = true
