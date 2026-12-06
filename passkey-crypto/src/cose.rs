@@ -8,47 +8,97 @@ use zeroize::Zeroizing;
 
 use crate::CoseKeyConversionError;
 
-/// Length of an uncompressed SEC1 encoded P-256 public key (0x04 || X || Y).
-#[cfg(feature = "aws-lc-rs")]
-pub const P256_UNCOMPRESSED_LEN: usize = 65;
-/// Length of a P-256 field element (X or Y coordinate, or the D scalar).
-pub const P256_FIELD_LEN: usize = 32;
 /// Length of an Ed25519 seed / public key.
 pub const ED25519_KEY_LEN: usize = 32;
 /// Length of an ML-DSA seed (all variants use a 32-byte seed).
 pub const ML_DSA_SEED_LEN: usize = 32;
 
-/// Assemble the uncompressed SEC1 encoding `0x04 || X || Y` for a P-256 point.
-#[cfg(feature = "aws-lc-rs")]
-pub fn p256_uncompressed(
-    x: &[u8; P256_FIELD_LEN],
-    y: &[u8; P256_FIELD_LEN],
-) -> [u8; P256_UNCOMPRESSED_LEN] {
-    let mut out = [0u8; P256_UNCOMPRESSED_LEN];
-    out[0] = 0x04;
-    out[1..1 + P256_FIELD_LEN].copy_from_slice(x);
-    out[1 + P256_FIELD_LEN..].copy_from_slice(y);
-    out
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ec2Curve {
+    P256,
+    P384,
 }
 
-/// Split a 65-byte uncompressed SEC1 P-256 point back into `(X, Y)` references.
-#[cfg(feature = "aws-lc-rs")]
-pub fn split_p256_uncompressed(
-    bytes: &[u8; P256_UNCOMPRESSED_LEN],
-) -> (&[u8; P256_FIELD_LEN], &[u8; P256_FIELD_LEN]) {
-    let x = (&bytes[1..1 + P256_FIELD_LEN])
-        .try_into()
-        .expect("slice length matches array");
-    let y = (&bytes[1 + P256_FIELD_LEN..])
-        .try_into()
-        .expect("slice length matches array");
-    (x, y)
+/// A validation token that the cose key matches the expected cose algorithm
+/// and has the expected format.
+///
+/// Use [`Ec2Curve::validate`] to get an instantiate version.
+/// It's fields are explicitly private to prevent instantiation outside of this module.
+#[derive(Clone, Copy)]
+pub struct Ec2Validation(());
+
+impl Ec2Curve {
+    /// Get the IANA number from the curve.
+    pub fn cose_curve(self) -> iana::EllipticCurve {
+        match self {
+            Self::P256 => iana::EllipticCurve::P_256,
+            Self::P384 => iana::EllipticCurve::P_384,
+        }
+    }
+
+    fn field_len(self) -> usize {
+        match self {
+            Self::P256 => 32,
+            Self::P384 => 48,
+        }
+    }
+
+    /// Validate the cose key versus the expected Ec2 Curve algorithm.
+    /// Returns a validation token which must be used for further operations.
+    pub fn validate(self, cose_key: &CoseKey) -> Result<Ec2Validation, CoseKeyConversionError> {
+        if cose_key.kty != coset::RegisteredLabel::Assigned(iana::KeyType::EC2)
+            || find_ec2_crv(cose_key)? != Some(self.cose_curve().to_i64())
+        {
+            return Err(CoseKeyConversionError::InvalidCredential);
+        }
+        Ok(Ec2Validation(()))
+    }
+
+    /// Get the Sec1 encoded key from the cose key.
+    ///
+    /// Use [`Self::validate`] to get the validation token.
+    pub fn sec1_from_cose(
+        self,
+        _validation: Ec2Validation,
+        cose_key: &CoseKey,
+    ) -> Result<Vec<u8>, CoseKeyConversionError> {
+        let (x, y) = extract_ec2_xy(cose_key, self.field_len())?;
+        let mut point = Vec::with_capacity(1 + 2 * self.field_len());
+        point.push(0x04);
+        point.extend_from_slice(x);
+        point.extend_from_slice(y);
+        Ok(point)
+    }
+
+    /// Convert a private Sec1 point into a Cose key.
+    pub fn to_cose_key(
+        self,
+        algorithm: iana::Algorithm,
+        point: &[u8],
+        scalar: Option<&[u8]>,
+    ) -> CoseKey {
+        // Both backends export uncompressed SEC1 points (0x04 || X || Y).
+        let (x, y) = point[1..].split_at(self.field_len());
+        let builder = match scalar {
+            Some(d) => coset::CoseKeyBuilder::new_ec2_priv_key(
+                self.cose_curve(),
+                x.to_vec(),
+                y.to_vec(),
+                d.to_vec(),
+            ),
+            None => {
+                coset::CoseKeyBuilder::new_ec2_pub_key(self.cose_curve(), x.to_vec(), y.to_vec())
+            }
+        };
+        builder.algorithm(algorithm).build()
+    }
 }
 
-/// Extract the P-256 `X` and `Y` coordinates from an EC2 COSE key. Requires both to be present.
-pub fn extract_p256_xy(
+/// Extract the `X` and `Y` coordinates from an EC2 COSE key. Requires both to be present.
+fn extract_ec2_xy(
     cose_key: &CoseKey,
-) -> Result<([u8; P256_FIELD_LEN], [u8; P256_FIELD_LEN]), CoseKeyConversionError> {
+    field_len: usize,
+) -> Result<(&[u8], &[u8]), CoseKeyConversionError> {
     let (mut x, mut y) = (None, None);
     for (key, value) in &cose_key.params {
         if let coset::Label::Int(i) = key {
@@ -72,40 +122,35 @@ pub fn extract_p256_xy(
     let (Some(x), Some(y)) = (x, y) else {
         return Err(CoseKeyConversionError::InvalidCredential);
     };
-    let x: [u8; P256_FIELD_LEN] = x
-        .as_slice()
-        .try_into()
-        .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
-    let y: [u8; P256_FIELD_LEN] = y
-        .as_slice()
-        .try_into()
-        .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
+    if x.len() != field_len || y.len() != field_len {
+        return Err(CoseKeyConversionError::InvalidCredential);
+    }
     Ok((x, y))
 }
 
-/// Extract the P-256 `D` scalar from an EC2 COSE key, wrapped so it zeroizes on drop.
-pub fn extract_p256_d(
+/// Borrow the fixed-width `D` scalar from an EC2 COSE key.
+///
+/// Takes a validation token, use [Ec2Curve::validate] to get one.
+pub fn extract_ec2_d(
+    _validation: Ec2Validation,
     cose_key: &CoseKey,
-) -> Result<Zeroizing<[u8; P256_FIELD_LEN]>, CoseKeyConversionError> {
+    curve: Ec2Curve,
+) -> Result<&[u8], CoseKeyConversionError> {
     let bytes = cose_key
         .params
         .iter()
-        .find_map(|(k, v)| {
-            if let coset::Label::Int(i) = k {
-                iana::Ec2KeyParameter::from_i64(*i)
-                    .filter(|p| p == &iana::Ec2KeyParameter::D)
-                    .and_then(|_| v.as_bytes())
+        .find_map(|(key, value)| {
+            if *key == coset::Label::Int(iana::Ec2KeyParameter::D.to_i64()) {
+                value.as_bytes()
             } else {
                 None
             }
         })
         .ok_or(CoseKeyConversionError::InvalidCredential)?;
-    if bytes.len() != P256_FIELD_LEN {
+    if bytes.len() != curve.field_len() {
         return Err(CoseKeyConversionError::InvalidCredential);
     }
-    let mut d: Zeroizing<[u8; P256_FIELD_LEN]> = Zeroizing::new([0u8; P256_FIELD_LEN]);
-    d.copy_from_slice(bytes);
-    Ok(d)
+    Ok(bytes)
 }
 
 /// Extract the Ed25519 public key `X` from an OKP COSE key. Requires it to be present.
@@ -164,7 +209,7 @@ pub fn extract_okp_d(
 }
 
 /// Look up the `crv` value in an EC2 COSE key.
-pub fn find_ec2_crv(cose_key: &CoseKey) -> Result<Option<i64>, CoseKeyConversionError> {
+fn find_ec2_crv(cose_key: &CoseKey) -> Result<Option<i64>, CoseKeyConversionError> {
     find_crv(cose_key, iana::Ec2KeyParameter::Crv.to_i64())
 }
 

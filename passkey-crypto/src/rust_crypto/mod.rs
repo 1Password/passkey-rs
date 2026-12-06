@@ -7,8 +7,8 @@ use coset::{
 use crate::{
     CoseKeyConversionError, CryptoBackend, Pkcs8, PublicKeyT, SecretKeyT,
     cose::{
-        ML_DSA_SEED_LEN, extract_akp_priv, extract_akp_pub, extract_okp_d, extract_okp_x,
-        extract_p256_d, extract_p256_xy, find_ec2_crv, find_okp_crv,
+        Ec2Curve, ML_DSA_SEED_LEN, extract_akp_priv, extract_akp_pub, extract_ec2_d, extract_okp_d,
+        extract_okp_x, find_okp_crv,
     },
     hash::Sha256Backend,
 };
@@ -20,10 +20,9 @@ use ml_dsa::{
     SigningKey as MlDsaSigningKey, VerifyingKey as MlDsaVerifyingKey, signature::Keypair,
 };
 use p256::{
-    Sec1Point,
     elliptic_curve::Generate,
     pkcs8::{
-        AssociatedOid, DecodePrivateKey, EncodePrivateKey, EncodePublicKey, PrivateKeyInfoOwned,
+        AssociatedOid, DecodePrivateKey, EncodePrivateKey, EncodePublicKey, PrivateKeyInfoRef,
     },
 };
 use sha2::{Digest, Sha256};
@@ -37,6 +36,8 @@ pub struct RustCryptoSecretKey(RustCryptoSecretKeyInner);
 enum RustCryptoSecretKeyInner {
     // Secret key that uses the P256 ECDSA algorithm.
     P256(p256::ecdsa::SigningKey),
+    // Secret key that uses the P384 ECDSA algorithm.
+    P384(p384::ecdsa::SigningKey, iana::Algorithm),
     // Secret key that uses the Ed25519 EdDSA algorithm
     Ed25519(ed25519_dalek::SigningKey),
     // Secret key that uses ML-DSA-44.
@@ -53,6 +54,8 @@ pub struct RustCryptoPublicKey(RustCryptoPublicKeyInner);
 enum RustCryptoPublicKeyInner {
     // Public key that uses the P256 ECDSA algorithm.
     P256(p256::ecdsa::VerifyingKey),
+    // Public key that uses the P384 ECDSA algorithm.
+    P384(p384::ecdsa::VerifyingKey, iana::Algorithm),
     // Public key that uses the Ed25519 EdDSA algorithm
     Ed25519(ed25519_dalek::VerifyingKey),
     // Public key that uses ML-DSA-44.
@@ -68,6 +71,10 @@ impl PublicKeyT for RustCryptoPublicKey {
         match &self.0 {
             RustCryptoPublicKeyInner::P256(public_key) => {
                 let signature = p256::ecdsa::Signature::from_der(signature)?;
+                public_key.verify(target, &signature)?;
+            }
+            RustCryptoPublicKeyInner::P384(public_key, _) => {
+                let signature = p384::ecdsa::Signature::from_der(signature)?;
                 public_key.verify(target, &signature)?;
             }
             RustCryptoPublicKeyInner::Ed25519(public_key) => {
@@ -93,24 +100,20 @@ impl PublicKeyT for RustCryptoPublicKey {
         };
         match alg {
             iana::Algorithm::ES256 | iana::Algorithm::ESP256 => {
-                if !matches!(
-                    cose_key.kty,
-                    coset::RegisteredLabel::Assigned(iana::KeyType::EC2)
-                ) {
-                    return Err(CoseKeyConversionError::InvalidCredential);
-                }
-                if find_ec2_crv(cose_key)? != Some(iana::EllipticCurve::P_256.to_i64()) {
-                    return Err(CoseKeyConversionError::InvalidCredential);
-                }
-                let (x, y) = extract_p256_xy(cose_key)?;
-                let point = Sec1Point::from_affine_coordinates((&x).into(), (&y).into(), false);
-                let Ok(pub_key) = p256::ecdsa::VerifyingKey::from_sec1_point(&point) else {
-                    return Err(CoseKeyConversionError::InvalidCredential);
-                };
-                pub_key
-                    .to_public_key_der()
-                    .map_err(|_| CoseKeyConversionError::InvalidCredential)
-                    .map(|pk| pk.as_ref().to_vec())
+                let curve = Ec2Curve::P256;
+                let validation = curve.validate(cose_key)?;
+                let point = curve.sec1_from_cose(validation, cose_key)?;
+                let public_key = p256::ecdsa::VerifyingKey::from_sec1_bytes(&point)
+                    .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
+                public_key_der(&public_key)
+            }
+            iana::Algorithm::ES384 | iana::Algorithm::ESP384 => {
+                let curve = Ec2Curve::P384;
+                let validation = curve.validate(cose_key)?;
+                let point = curve.sec1_from_cose(validation, cose_key)?;
+                let public_key = p384::ecdsa::VerifyingKey::from_sec1_bytes(&point)
+                    .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
+                public_key_der(&public_key)
             }
             iana::Algorithm::EdDSA | iana::Algorithm::Ed25519 => {
                 if !matches!(
@@ -126,10 +129,7 @@ impl PublicKeyT for RustCryptoPublicKey {
                 let public_key = ed25519_dalek::VerifyingKey::from_bytes(&x)
                     .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
 
-                public_key
-                    .to_public_key_der()
-                    .map_err(|_| CoseKeyConversionError::InvalidCredential)
-                    .map(|pk| pk.as_ref().to_vec())
+                public_key_der(&public_key)
             }
             iana::Algorithm::ML_DSA_44 => ml_dsa_der_from_cose_key::<MlDsa44>(cose_key),
             iana::Algorithm::ML_DSA_65 => ml_dsa_der_from_cose_key::<MlDsa65>(cose_key),
@@ -140,19 +140,16 @@ impl PublicKeyT for RustCryptoPublicKey {
 
     fn to_cose_key(&self) -> CoseKey {
         match &self.0 {
-            RustCryptoPublicKeyInner::P256(public_key) => {
-                let encoded_public_key = public_key.to_sec1_point(false);
-
-                // SAFETY: These unwraps are safe because the public_key above is not compressed (false
-                // parameter) therefore x and y are guarateed to contain values.
-                #[allow(deprecated)]
-                let x = encoded_public_key.x().unwrap().as_slice().to_vec();
-                #[allow(deprecated)]
-                let y = encoded_public_key.y().unwrap().as_slice().to_vec();
-                CoseKeyBuilder::new_ec2_pub_key(iana::EllipticCurve::P_256, x, y)
-                    .algorithm(iana::Algorithm::ES256)
-                    .build()
-            }
+            RustCryptoPublicKeyInner::P256(public_key) => Ec2Curve::P256.to_cose_key(
+                iana::Algorithm::ES256,
+                public_key.to_sec1_point(false).as_bytes(),
+                None,
+            ),
+            RustCryptoPublicKeyInner::P384(public_key, algorithm) => Ec2Curve::P384.to_cose_key(
+                *algorithm,
+                public_key.to_sec1_point(false).as_bytes(),
+                None,
+            ),
             RustCryptoPublicKeyInner::Ed25519(public_key) => CoseKeyBuilder::new_okp_key()
                 .algorithm(iana::Algorithm::EdDSA)
                 .param(
@@ -189,20 +186,24 @@ impl SecretKeyT for RustCryptoSecretKey {
         };
         match alg {
             iana::Algorithm::ES256 | iana::Algorithm::ESP256 => {
-                if !matches!(
-                    cose_key.kty,
-                    coset::RegisteredLabel::Assigned(iana::KeyType::EC2)
-                ) {
+                let curve = Ec2Curve::P256;
+                let validation = curve.validate(cose_key)?;
+                let d = extract_ec2_d(validation, cose_key, curve)?;
+                let secret_key = p256::ecdsa::SigningKey::from_slice(d)
+                    .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
+                Ok(Self(RustCryptoSecretKeyInner::P256(secret_key)))
+            }
+            iana::Algorithm::ES384 | iana::Algorithm::ESP384 => {
+                let curve = Ec2Curve::P384;
+                let validation = curve.validate(cose_key)?;
+                let d = extract_ec2_d(validation, cose_key, curve)?;
+                let secret_key = p384::ecdsa::SigningKey::from_slice(d)
+                    .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
+                let point = curve.sec1_from_cose(validation, cose_key)?;
+                if secret_key.verifying_key().to_sec1_point(false).as_bytes() != point {
                     return Err(CoseKeyConversionError::InvalidCredential);
                 }
-                if find_ec2_crv(cose_key)? != Some(iana::EllipticCurve::P_256.to_i64()) {
-                    return Err(CoseKeyConversionError::InvalidCredential);
-                }
-                let d = extract_p256_d(cose_key)?;
-                Ok(Self(RustCryptoSecretKeyInner::P256(
-                    p256::ecdsa::SigningKey::from_slice(d.as_slice())
-                        .map_err(|_| CoseKeyConversionError::InvalidCredential)?,
-                )))
+                Ok(Self(RustCryptoSecretKeyInner::P384(secret_key, alg)))
             }
             iana::Algorithm::EdDSA | iana::Algorithm::Ed25519 => {
                 if !matches!(
@@ -238,6 +239,10 @@ impl SecretKeyT for RustCryptoSecretKey {
                 let signature: p256::ecdsa::Signature = secret_key.sign(target);
                 signature.to_der().to_vec()
             }
+            RustCryptoSecretKeyInner::P384(secret_key, _) => {
+                let signature: p384::ecdsa::Signature = secret_key.sign(target);
+                signature.to_der().to_vec()
+            }
             RustCryptoSecretKeyInner::Ed25519(secret_key) => secret_key.sign(target).to_vec(),
             RustCryptoSecretKeyInner::MlDsa44(secret_key) => ml_dsa_sign(secret_key, target),
             RustCryptoSecretKeyInner::MlDsa65(secret_key) => ml_dsa_sign(secret_key, target),
@@ -250,6 +255,9 @@ impl SecretKeyT for RustCryptoSecretKey {
             RustCryptoSecretKeyInner::P256(secret_key) => {
                 RustCryptoPublicKey(RustCryptoPublicKeyInner::P256(*secret_key.verifying_key()))
             }
+            RustCryptoSecretKeyInner::P384(secret_key, algorithm) => RustCryptoPublicKey(
+                RustCryptoPublicKeyInner::P384(*secret_key.verifying_key(), *algorithm),
+            ),
             RustCryptoSecretKeyInner::Ed25519(secret_key) => RustCryptoPublicKey(
                 RustCryptoPublicKeyInner::Ed25519(secret_key.verifying_key()),
             ),
@@ -267,23 +275,16 @@ impl SecretKeyT for RustCryptoSecretKey {
 
     fn to_cose_key(&self) -> CoseKey {
         match &self.0 {
-            RustCryptoSecretKeyInner::P256(secret_key) => {
-                let public_key = secret_key.verifying_key().to_sec1_point(false);
-                // SAFETY: These unwraps are safe because the public_key above is not compressed (false
-                // parameter) therefore x and y are guaranteed to contain values.
-                #[allow(deprecated)]
-                let x = public_key.x().unwrap().as_slice().to_vec();
-                #[allow(deprecated)]
-                let y = public_key.y().unwrap().as_slice().to_vec();
-                CoseKeyBuilder::new_ec2_priv_key(
-                    iana::EllipticCurve::P_256,
-                    x,
-                    y,
-                    secret_key.to_bytes().to_vec(),
-                )
-                .algorithm(iana::Algorithm::ES256)
-                .build()
-            }
+            RustCryptoSecretKeyInner::P256(secret_key) => Ec2Curve::P256.to_cose_key(
+                iana::Algorithm::ES256,
+                secret_key.verifying_key().to_sec1_point(false).as_bytes(),
+                Some(&secret_key.to_bytes()),
+            ),
+            RustCryptoSecretKeyInner::P384(secret_key, algorithm) => Ec2Curve::P384.to_cose_key(
+                *algorithm,
+                secret_key.verifying_key().to_sec1_point(false).as_bytes(),
+                Some(&secret_key.to_bytes()),
+            ),
             RustCryptoSecretKeyInner::Ed25519(secret_key) => CoseKeyBuilder::new_okp_key()
                 .algorithm(iana::Algorithm::EdDSA)
                 .param(
@@ -314,17 +315,28 @@ impl SecretKeyT for RustCryptoSecretKey {
 
 impl Pkcs8 for RustCryptoSecretKey {
     fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, crate::Error> {
-        let info = PrivateKeyInfoOwned::from_pkcs8_der(pkcs8)?;
-        let algorithm_id = info.algorithm.oid;
+        let info = PrivateKeyInfoRef::try_from(pkcs8)?;
+        let algorithm_id = if info.algorithm.oid == p256::elliptic_curve::ALGORITHM_OID {
+            info.algorithm.parameters_oid()?
+        } else {
+            info.algorithm.oid
+        };
 
         const MLDSA44_OID: p256::pkcs8::ObjectIdentifier = MlDsa44::ALGORITHM_IDENTIFIER.oid;
         const MLDSA65_OID: p256::pkcs8::ObjectIdentifier = MlDsa65::ALGORITHM_IDENTIFIER.oid;
         const MLDSA87_OID: p256::pkcs8::ObjectIdentifier = MlDsa87::ALGORITHM_IDENTIFIER.oid;
 
         match algorithm_id {
-            p256::NistP256::OID | p256::elliptic_curve::ALGORITHM_OID => {
+            p256::NistP256::OID => {
                 let secretkey = p256::SecretKey::from_pkcs8_der(pkcs8)?;
                 Ok(Self(RustCryptoSecretKeyInner::P256(secretkey.into())))
+            }
+            p384::NistP384::OID => {
+                let secret_key = p384::SecretKey::from_pkcs8_der(pkcs8)?;
+                Ok(Self(RustCryptoSecretKeyInner::P384(
+                    secret_key.into(),
+                    iana::Algorithm::ES384,
+                )))
             }
             ed25519_dalek::pkcs8::ALGORITHM_OID => {
                 use ed25519_dalek::pkcs8::DecodePrivateKey;
@@ -353,6 +365,9 @@ impl Pkcs8 for RustCryptoSecretKey {
             RustCryptoSecretKeyInner::P256(signing_key) => {
                 Ok(signing_key.to_pkcs8_der()?.as_bytes().to_vec())
             }
+            RustCryptoSecretKeyInner::P384(signing_key, _) => {
+                Ok(signing_key.to_pkcs8_der()?.as_bytes().to_vec())
+            }
             RustCryptoSecretKeyInner::Ed25519(signing_key) => {
                 use ed25519_dalek::pkcs8::EncodePrivateKey;
                 Ok(signing_key.to_pkcs8_der()?.as_bytes().to_vec())
@@ -376,6 +391,7 @@ impl PartialEq<RustCryptoSecretKey> for crate::tests::KeyAlgorithm {
         matches!(
             (self, &other.0),
             (Self::P256, RustCryptoSecretKeyInner::P256(_))
+                | (Self::P384, RustCryptoSecretKeyInner::P384(..))
                 | (Self::Ed25519, RustCryptoSecretKeyInner::Ed25519(_))
                 | (Self::MlDsa44, RustCryptoSecretKeyInner::MlDsa44(_))
                 | (Self::MlDsa65, RustCryptoSecretKeyInner::MlDsa65(_))
@@ -418,6 +434,8 @@ impl CryptoBackend for RustCryptoBackend {
         vec![
             iana::Algorithm::ES256,
             iana::Algorithm::ESP256,
+            iana::Algorithm::ES384,
+            iana::Algorithm::ESP384,
             iana::Algorithm::EdDSA,
             iana::Algorithm::Ed25519,
             iana::Algorithm::ML_DSA_44,
@@ -430,6 +448,9 @@ impl CryptoBackend for RustCryptoBackend {
         match algorithm {
             iana::Algorithm::ES256 | iana::Algorithm::ESP256 => Ok(RustCryptoSecretKey(
                 RustCryptoSecretKeyInner::P256(p256::ecdsa::SigningKey::generate()),
+            )),
+            iana::Algorithm::ES384 | iana::Algorithm::ESP384 => Ok(RustCryptoSecretKey(
+                RustCryptoSecretKeyInner::P384(p384::ecdsa::SigningKey::generate(), algorithm),
             )),
             iana::Algorithm::EdDSA | iana::Algorithm::Ed25519 => {
                 let mut rng = ::rand::rng();
@@ -453,6 +474,13 @@ impl CryptoBackend for RustCryptoBackend {
 
 /// Re-export of the [crate::rng::RngBackend] provided by this backend.
 pub type RustCryptoRng = <RustCryptoBackend as CryptoBackend>::Rng;
+
+fn public_key_der(public_key: &impl EncodePublicKey) -> Result<Vec<u8>, CoseKeyConversionError> {
+    public_key
+        .to_public_key_der()
+        .map_err(|_| CoseKeyConversionError::InvalidCredential)
+        .map(|key| key.as_ref().to_vec())
+}
 
 fn verify_ml_dsa<P: MlDsaParams>(
     public_key: &MlDsaVerifyingKey<P>,

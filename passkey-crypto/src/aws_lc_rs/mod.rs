@@ -9,9 +9,8 @@ use std::ops::RangeInclusive;
 use crate::{
     CoseKeyConversionError, CryptoBackend, Pkcs8, PublicKeyT, SecretKeyT,
     cose::{
-        ED25519_KEY_LEN, ML_DSA_SEED_LEN, P256_UNCOMPRESSED_LEN, extract_akp_priv, extract_akp_pub,
-        extract_okp_d, extract_okp_x, extract_p256_d, extract_p256_xy, find_ec2_crv, find_okp_crv,
-        find_okp_x, p256_uncompressed, split_p256_uncompressed,
+        ED25519_KEY_LEN, Ec2Curve, ML_DSA_SEED_LEN, extract_akp_priv, extract_akp_pub,
+        extract_ec2_d, extract_okp_d, extract_okp_x, find_okp_crv, find_okp_x,
     },
     hash::Sha256Backend,
     rng::RngBackend,
@@ -22,10 +21,11 @@ use aws_lc_rs::{
     hmac,
     rand::SystemRandom,
     signature::{
-        ECDSA_P256_SHA256_ASN1, ECDSA_P256_SHA256_ASN1_SIGNING, ED25519, EcdsaKeyPair,
-        Ed25519KeyPair, KeyPair, ML_DSA_44, ML_DSA_44_SIGNING, ML_DSA_65, ML_DSA_65_SIGNING,
-        ML_DSA_87, ML_DSA_87_SIGNING, ParsedPublicKey, PqdsaKeyPair, PqdsaSigningAlgorithm,
-        PqdsaVerificationAlgorithm, UnparsedPublicKey,
+        ECDSA_P256_SHA256_ASN1, ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P384_SHA384_ASN1,
+        ECDSA_P384_SHA384_ASN1_SIGNING, ED25519, EcdsaKeyPair, EcdsaSigningAlgorithm,
+        EcdsaVerificationAlgorithm, Ed25519KeyPair, KeyPair, ML_DSA_44, ML_DSA_44_SIGNING,
+        ML_DSA_65, ML_DSA_65_SIGNING, ML_DSA_87, ML_DSA_87_SIGNING, ParsedPublicKey, PqdsaKeyPair,
+        PqdsaSigningAlgorithm, PqdsaVerificationAlgorithm, UnparsedPublicKey,
     },
 };
 
@@ -35,8 +35,11 @@ pub struct AwsLcRsSecretKey(AwsLcRsSecretKeyInner);
 
 #[cfg_attr(test, derive(Debug))]
 enum AwsLcRsSecretKeyInner {
-    // Secret key that uses the P-256 ECDSA algorithm.
-    P256(EcdsaKeyPair),
+    Ecdsa {
+        curve: Ec2Curve,
+        algorithm: iana::Algorithm,
+        key_pair: EcdsaKeyPair,
+    },
     // Secret key that uses the Ed25519 EdDSA algorithm.
     Ed25519(Ed25519KeyPair),
     // Secret key that uses an ML-DSA algorithm.
@@ -50,8 +53,11 @@ enum AwsLcRsSecretKeyInner {
 pub struct AwsLcRsPublicKey(AwsLcRsPublicKeyInner);
 
 enum AwsLcRsPublicKeyInner {
-    // Uncompressed SEC1 encoding: 0x04 || X || Y (65 bytes).
-    P256([u8; P256_UNCOMPRESSED_LEN]),
+    Ecdsa {
+        curve: Ec2Curve,
+        algorithm: iana::Algorithm,
+        point: Box<[u8]>,
+    },
     // Raw 32-byte Ed25519 public key.
     Ed25519([u8; ED25519_KEY_LEN]),
     // Raw ML-DSA public key bytes together with its variant.
@@ -64,8 +70,8 @@ enum AwsLcRsPublicKeyInner {
 impl PublicKeyT for AwsLcRsPublicKey {
     fn verify(&self, target: &[u8], signature: &[u8]) -> Result<(), crate::Error> {
         match &self.0 {
-            AwsLcRsPublicKeyInner::P256(bytes) => {
-                UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, bytes.as_slice())
+            AwsLcRsPublicKeyInner::Ecdsa { curve, point, .. } => {
+                UnparsedPublicKey::new(curve.verify_algorithm(), point.as_ref())
                     .verify(target, signature)?;
             }
             AwsLcRsPublicKeyInner::Ed25519(bytes) => {
@@ -83,26 +89,18 @@ impl PublicKeyT for AwsLcRsPublicKey {
         let Some(coset::RegisteredLabelWithPrivate::Assigned(alg)) = cose_key.alg else {
             return Err(CoseKeyConversionError::UnsupportedAlgorithm);
         };
+        if let Some(curve) = Ec2Curve::for_algorithm(alg) {
+            let validation = curve.validate(cose_key)?;
+            let point = curve.sec1_from_cose(validation, cose_key)?;
+            let parsed = ParsedPublicKey::new(curve.verify_algorithm(), point.as_slice())
+                .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
+            let der = parsed
+                .as_der()
+                .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
+            return Ok(der.as_ref().to_vec());
+        }
+
         match alg {
-            iana::Algorithm::ES256 | iana::Algorithm::ESP256 => {
-                if !matches!(
-                    cose_key.kty,
-                    coset::RegisteredLabel::Assigned(iana::KeyType::EC2)
-                ) {
-                    return Err(CoseKeyConversionError::InvalidCredential);
-                }
-                if find_ec2_crv(cose_key)? != Some(iana::EllipticCurve::P_256.to_i64()) {
-                    return Err(CoseKeyConversionError::InvalidCredential);
-                }
-                let (x, y) = extract_p256_xy(cose_key)?;
-                let uncompressed = p256_uncompressed(&x, &y);
-                let parsed = ParsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, uncompressed.as_slice())
-                    .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
-                let der = parsed
-                    .as_der()
-                    .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
-                Ok(der.as_ref().to_vec())
-            }
             iana::Algorithm::EdDSA | iana::Algorithm::Ed25519 => {
                 if !matches!(
                     cose_key.kty,
@@ -146,12 +144,11 @@ impl PublicKeyT for AwsLcRsPublicKey {
 
     fn to_cose_key(&self) -> CoseKey {
         match &self.0 {
-            AwsLcRsPublicKeyInner::P256(bytes) => {
-                let (x, y) = split_p256_uncompressed(bytes);
-                CoseKeyBuilder::new_ec2_pub_key(iana::EllipticCurve::P_256, x.to_vec(), y.to_vec())
-                    .algorithm(iana::Algorithm::ES256)
-                    .build()
-            }
+            AwsLcRsPublicKeyInner::Ecdsa {
+                curve,
+                algorithm,
+                point,
+            } => curve.to_cose_key(*algorithm, point, None),
             AwsLcRsPublicKeyInner::Ed25519(bytes) => CoseKeyBuilder::new_okp_key()
                 .algorithm(iana::Algorithm::EdDSA)
                 .param(
@@ -180,30 +177,22 @@ impl SecretKeyT for AwsLcRsSecretKey {
         let Some(coset::RegisteredLabelWithPrivate::Assigned(alg)) = cose_key.alg else {
             return Err(CoseKeyConversionError::UnsupportedAlgorithm);
         };
+        if let Some(curve) = Ec2Curve::for_algorithm(alg) {
+            let validation = curve.validate(cose_key)?;
+            let point = curve.sec1_from_cose(validation, cose_key)?;
+            let d = extract_ec2_d(validation, cose_key, curve)?;
+            // This constructor checks that the scalar and point belong to the same key.
+            let key_pair =
+                EcdsaKeyPair::from_private_key_and_public_key(curve.sign_algorithm(), d, &point)
+                    .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
+            return Ok(Self(AwsLcRsSecretKeyInner::Ecdsa {
+                curve,
+                algorithm: ec2_cose_algorithm(alg),
+                key_pair,
+            }));
+        }
+
         match alg {
-            iana::Algorithm::ES256 | iana::Algorithm::ESP256 => {
-                if !matches!(
-                    cose_key.kty,
-                    coset::RegisteredLabel::Assigned(iana::KeyType::EC2)
-                ) {
-                    return Err(CoseKeyConversionError::InvalidCredential);
-                }
-                if find_ec2_crv(cose_key)? != Some(iana::EllipticCurve::P_256.to_i64()) {
-                    return Err(CoseKeyConversionError::InvalidCredential);
-                }
-                let (x, y) = extract_p256_xy(cose_key)?;
-                let d = extract_p256_d(cose_key)?;
-                let uncompressed = p256_uncompressed(&x, &y);
-                // aws-lc-rs verifies that D and (X, Y) belong to the same key pair
-                // as part of `from_private_key_and_public_key`.
-                let key_pair = EcdsaKeyPair::from_private_key_and_public_key(
-                    &ECDSA_P256_SHA256_ASN1_SIGNING,
-                    d.as_slice(),
-                    &uncompressed,
-                )
-                .map_err(|_| CoseKeyConversionError::InvalidCredential)?;
-                Ok(Self(AwsLcRsSecretKeyInner::P256(key_pair)))
-            }
             iana::Algorithm::EdDSA | iana::Algorithm::Ed25519 => {
                 if !matches!(
                     cose_key.kty,
@@ -248,11 +237,11 @@ impl SecretKeyT for AwsLcRsSecretKey {
 
     fn sign(&mut self, target: &[u8]) -> Vec<u8> {
         match &self.0 {
-            AwsLcRsSecretKeyInner::P256(key_pair) => {
+            AwsLcRsSecretKeyInner::Ecdsa { key_pair, .. } => {
                 let rng = SystemRandom::new();
                 let signature = key_pair
                     .sign(&rng, target)
-                    .expect("aws-lc-rs ECDSA P-256 signing failed");
+                    .expect("aws-lc-rs ECDSA signing failed");
                 signature.as_ref().to_vec()
             }
             AwsLcRsSecretKeyInner::Ed25519(key_pair) => key_pair.sign(target).as_ref().to_vec(),
@@ -269,11 +258,15 @@ impl SecretKeyT for AwsLcRsSecretKey {
 
     fn public_key(&self) -> Self::PublicKey {
         match &self.0 {
-            AwsLcRsSecretKeyInner::P256(key_pair) => {
-                let mut bytes = [0u8; P256_UNCOMPRESSED_LEN];
-                bytes.copy_from_slice(key_pair.public_key().as_ref());
-                AwsLcRsPublicKey(AwsLcRsPublicKeyInner::P256(bytes))
-            }
+            AwsLcRsSecretKeyInner::Ecdsa {
+                curve,
+                algorithm,
+                key_pair,
+            } => AwsLcRsPublicKey(AwsLcRsPublicKeyInner::Ecdsa {
+                curve: *curve,
+                algorithm: *algorithm,
+                point: key_pair.public_key().as_ref().into(),
+            }),
             AwsLcRsSecretKeyInner::Ed25519(key_pair) => {
                 let mut bytes = [0u8; ED25519_KEY_LEN];
                 bytes.copy_from_slice(key_pair.public_key().as_ref());
@@ -293,26 +286,16 @@ impl SecretKeyT for AwsLcRsSecretKey {
 
     fn to_cose_key(&self) -> CoseKey {
         match &self.0 {
-            AwsLcRsSecretKeyInner::P256(key_pair) => {
-                let (x, y) = split_p256_uncompressed(
-                    key_pair
-                        .public_key()
-                        .as_ref()
-                        .try_into()
-                        .expect("aws-lc-rs P-256 public key is 65 bytes"),
-                );
+            AwsLcRsSecretKeyInner::Ecdsa {
+                curve,
+                algorithm,
+                key_pair,
+            } => {
                 let d = key_pair
                     .private_key()
                     .as_be_bytes()
-                    .expect("aws-lc-rs failed to marshal a P-256 private scalar");
-                CoseKeyBuilder::new_ec2_priv_key(
-                    iana::EllipticCurve::P_256,
-                    x.to_vec(),
-                    y.to_vec(),
-                    d.as_ref().to_vec(),
-                )
-                .algorithm(iana::Algorithm::ES256)
-                .build()
+                    .expect("aws-lc-rs failed to marshal an EC private scalar");
+                curve.to_cose_key(*algorithm, key_pair.public_key().as_ref(), Some(d.as_ref()))
             }
             AwsLcRsSecretKeyInner::Ed25519(key_pair) => {
                 let seed = key_pair
@@ -353,10 +336,20 @@ impl Pkcs8 for AwsLcRsSecretKey {
     fn from_pkcs8(pkcs8: &[u8]) -> Result<Self, crate::Error> {
         // Aws-lc does not provide a way to parse the algorithm identifier from the pkcs8 payload
         // So we're stuck with doing trial and error.
-        if let Ok(ec_private_key) = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8)
-        {
-            Ok(Self(AwsLcRsSecretKeyInner::P256(ec_private_key)))
-        } else if let Ok(ed_private_key) = Ed25519KeyPair::from_pkcs8(pkcs8) {
+        for (curve, algorithm) in [
+            (Ec2Curve::P256, iana::Algorithm::ES256),
+            (Ec2Curve::P384, iana::Algorithm::ES384),
+        ] {
+            if let Ok(key_pair) = EcdsaKeyPair::from_pkcs8(curve.sign_algorithm(), pkcs8) {
+                return Ok(Self(AwsLcRsSecretKeyInner::Ecdsa {
+                    curve,
+                    algorithm,
+                    key_pair,
+                }));
+            }
+        }
+
+        if let Ok(ed_private_key) = Ed25519KeyPair::from_pkcs8(pkcs8) {
             Ok(Self(AwsLcRsSecretKeyInner::Ed25519(ed_private_key)))
         } else if let Ok(ml_dsa_pk) = PqdsaKeyPair::from_pkcs8(&ML_DSA_44_SIGNING, pkcs8) {
             Ok(Self(AwsLcRsSecretKeyInner::MlDsa {
@@ -380,9 +373,10 @@ impl Pkcs8 for AwsLcRsSecretKey {
 
     fn to_pkcs8(&self) -> Result<Vec<u8>, crate::Error> {
         match &self.0 {
-            AwsLcRsSecretKeyInner::P256(ecdsa_key_pair) => {
-                Ok(ecdsa_key_pair.to_pkcs8v1()?.as_ref().to_vec())
-            }
+            AwsLcRsSecretKeyInner::Ecdsa {
+                key_pair: ecdsa_key_pair,
+                ..
+            } => Ok(ecdsa_key_pair.to_pkcs8v1()?.as_ref().to_vec()),
             AwsLcRsSecretKeyInner::Ed25519(ed25519_key_pair) => {
                 Ok(ed25519_key_pair.to_pkcs8v1()?.as_ref().to_vec())
             }
@@ -397,7 +391,20 @@ impl Pkcs8 for AwsLcRsSecretKey {
 impl PartialEq<AwsLcRsSecretKey> for crate::tests::KeyAlgorithm {
     fn eq(&self, other: &AwsLcRsSecretKey) -> bool {
         match (self, &other.0) {
-            (Self::P256, AwsLcRsSecretKeyInner::P256(_))
+            (
+                Self::P256,
+                AwsLcRsSecretKeyInner::Ecdsa {
+                    curve: Ec2Curve::P256,
+                    ..
+                },
+            )
+            | (
+                Self::P384,
+                AwsLcRsSecretKeyInner::Ecdsa {
+                    curve: Ec2Curve::P384,
+                    ..
+                },
+            )
             | (Self::Ed25519, AwsLcRsSecretKeyInner::Ed25519(_)) => true,
             (_, AwsLcRsSecretKeyInner::MlDsa { variant, .. }) => matches!(
                 (self, variant),
@@ -482,6 +489,8 @@ impl CryptoBackend for AwsLcRsBackend {
         vec![
             iana::Algorithm::ES256,
             iana::Algorithm::ESP256,
+            iana::Algorithm::ES384,
+            iana::Algorithm::ESP384,
             iana::Algorithm::EdDSA,
             iana::Algorithm::Ed25519,
             iana::Algorithm::ML_DSA_44,
@@ -491,11 +500,16 @@ impl CryptoBackend for AwsLcRsBackend {
     }
 
     fn generate_key(&self, algorithm: iana::Algorithm) -> Result<Self::SecretKey, crate::Error> {
+        if let Some(curve) = Ec2Curve::for_algorithm(algorithm) {
+            let key_pair = EcdsaKeyPair::generate(curve.sign_algorithm())?;
+            return Ok(AwsLcRsSecretKey(AwsLcRsSecretKeyInner::Ecdsa {
+                curve,
+                algorithm: ec2_cose_algorithm(algorithm),
+                key_pair,
+            }));
+        }
+
         match algorithm {
-            iana::Algorithm::ES256 | iana::Algorithm::ESP256 => {
-                let key_pair = EcdsaKeyPair::generate(&ECDSA_P256_SHA256_ASN1_SIGNING)?;
-                Ok(AwsLcRsSecretKey(AwsLcRsSecretKeyInner::P256(key_pair)))
-            }
             iana::Algorithm::EdDSA | iana::Algorithm::Ed25519 => {
                 let key_pair = Ed25519KeyPair::generate()?;
                 Ok(AwsLcRsSecretKey(AwsLcRsSecretKeyInner::Ed25519(key_pair)))
@@ -513,6 +527,38 @@ impl CryptoBackend for AwsLcRsBackend {
             }
             _ => Err("Algorithm is unsupported".to_string().into()),
         }
+    }
+}
+
+impl Ec2Curve {
+    fn for_algorithm(algorithm: iana::Algorithm) -> Option<Self> {
+        match algorithm {
+            iana::Algorithm::ES256 | iana::Algorithm::ESP256 => Some(Self::P256),
+            iana::Algorithm::ES384 | iana::Algorithm::ESP384 => Some(Self::P384),
+            _ => None,
+        }
+    }
+
+    fn sign_algorithm(self) -> &'static EcdsaSigningAlgorithm {
+        match self {
+            Self::P256 => &ECDSA_P256_SHA256_ASN1_SIGNING,
+            Self::P384 => &ECDSA_P384_SHA384_ASN1_SIGNING,
+        }
+    }
+
+    fn verify_algorithm(self) -> &'static EcdsaVerificationAlgorithm {
+        match self {
+            Self::P256 => &ECDSA_P256_SHA256_ASN1,
+            Self::P384 => &ECDSA_P384_SHA384_ASN1,
+        }
+    }
+}
+
+fn ec2_cose_algorithm(algorithm: iana::Algorithm) -> iana::Algorithm {
+    // Preserve the existing P-256 COSE encoding.
+    match algorithm {
+        iana::Algorithm::ESP256 => iana::Algorithm::ES256,
+        _ => algorithm,
     }
 }
 
