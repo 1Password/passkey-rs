@@ -224,9 +224,15 @@ where
         &self,
         params: &[webauthn::PublicKeyCredentialParameters],
     ) -> Result<iana::Algorithm, Ctap2Error> {
+        let unideal_algs = unideal_algorithms();
+        let mut retained_unideal_algs = params
+            .iter()
+            .filter(|param| unideal_algs.contains(&param.alg));
         params
             .iter()
+            .filter(|param| !unideal_algs.contains(&param.alg))
             .find(|param| self.algs.contains(&param.alg))
+            .or_else(|| retained_unideal_algs.find(|param| self.algs.contains(&param.alg)))
             .map(|param| param.alg)
             .ok_or(Ctap2Error::UnsupportedAlgorithm)
     }
@@ -286,6 +292,15 @@ where
         self.extensions.hmac_secret = Some(ext);
         self
     }
+}
+
+fn unideal_algorithms() -> [iana::Algorithm; 4] {
+    [
+        iana::Algorithm::ES256,
+        iana::Algorithm::ESP256,
+        iana::Algorithm::EdDSA,
+        iana::Algorithm::Ed25519,
+    ]
 }
 
 #[cfg(test)]
