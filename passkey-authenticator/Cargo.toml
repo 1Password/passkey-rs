@@ -1,6 +1,6 @@
 [package]
 name = "passkey-authenticator"
-version = "0.6.0"
+version = "0.6.1"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,12 @@ license.workspace = true
 keywords.workspace = true
 categories.workspace = true
 include = ["../LICENSE-APACHE", "../LICENSE-MIT", "src/"]
+
+[features]
+default = []
+linux = ["dep:passkey-transports", "dep:tokio", "passkey-transports/linux", "tokio/macros"]
+testable = ["dep:mockall", "passkey-types/testable"]
+tokio = ["dep:tokio"]
 
 [dependencies]
 async-trait = "0.1"
@@ -42,12 +48,6 @@ tokio = { version = "1", features = ["macros", "rt", "sync"] }
 # See https://github.com/mozilla/authenticator-rs/pull/366.
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 winapi = { version = "^0.3", features = ["std"] }
-
-[features]
-default = []
-linux = ["dep:passkey-transports", "dep:tokio", "passkey-transports/linux", "tokio/macros"]
-testable = ["dep:mockall", "passkey-types/testable"]
-tokio = ["dep:tokio"]
 
 [lints]
 workspace = true

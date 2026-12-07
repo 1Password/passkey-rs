@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use passkey_crypto::{AvailableBackend, AvailableRng, iana, rng::RngBackend};
+use passkey_crypto::{
+    AvailableBackend, AvailableRng, coset::RegisteredLabelWithPrivate, iana, rng::RngBackend,
+};
 use passkey_types::{
     Bytes,
     ctap2::{
@@ -37,7 +39,7 @@ fn good_request() -> Request {
         },
         pub_key_cred_params: vec![webauthn::PublicKeyCredentialParameters {
             ty: webauthn::PublicKeyCredentialType::PublicKey,
-            alg: iana::Algorithm::ES256,
+            alg: iana::Algorithm::ES384,
         }],
         exclude_list: None,
         extensions: None,
@@ -612,4 +614,104 @@ async fn store_with_credentials_not_in_exclude_list_succeeds() {
 
     // Verify a new credential was created (now 2 credentials in store)
     assert_eq!(shared_store.lock().await.len(), 2);
+}
+
+#[tokio::test]
+async fn ignores_unideal_algorithm_if_above_ideal_algorithm() {
+    let request = Request {
+        pub_key_cred_params: vec![
+            webauthn::PublicKeyCredentialParameters {
+                ty: webauthn::PublicKeyCredentialType::PublicKey,
+                alg: iana::Algorithm::ES256,
+            },
+            webauthn::PublicKeyCredentialParameters {
+                ty: webauthn::PublicKeyCredentialType::PublicKey,
+                alg: iana::Algorithm::EdDSA,
+            },
+            webauthn::PublicKeyCredentialParameters {
+                ty: webauthn::PublicKeyCredentialType::PublicKey,
+                alg: iana::Algorithm::ES384,
+            },
+        ],
+        ..good_request()
+    };
+
+    let shared_store = Arc::new(Mutex::new(None::<Passkey>));
+    let user_mock = MockUserValidationMethod::verified_user_with_hint(
+        1,
+        MockUiHint::RequestNewCredential(request.user.clone().into(), request.rp.clone()),
+    );
+
+    let mut authenticator = Authenticator::new(
+        Aaguid::new_empty(),
+        shared_store.clone(),
+        user_mock,
+        AvailableBackend,
+    );
+
+    authenticator
+        .make_credential(request)
+        .await
+        .expect("error happened while trying to make a new credential");
+
+    let mut store = shared_store.lock().await;
+
+    let Some(passkey) = store.take() else {
+        panic!("Did not create a key")
+    };
+
+    let key = passkey.key;
+
+    assert_eq!(
+        key.alg,
+        Some(RegisteredLabelWithPrivate::Assigned(iana::Algorithm::ES384))
+    )
+}
+
+#[tokio::test]
+async fn creates_unideal_algorithm_if_no_other_available() {
+    let request = Request {
+        pub_key_cred_params: vec![
+            webauthn::PublicKeyCredentialParameters {
+                ty: webauthn::PublicKeyCredentialType::PublicKey,
+                alg: iana::Algorithm::ES256,
+            },
+            webauthn::PublicKeyCredentialParameters {
+                ty: webauthn::PublicKeyCredentialType::PublicKey,
+                alg: iana::Algorithm::EdDSA,
+            },
+        ],
+        ..good_request()
+    };
+
+    let shared_store = Arc::new(Mutex::new(None::<Passkey>));
+    let user_mock = MockUserValidationMethod::verified_user_with_hint(
+        1,
+        MockUiHint::RequestNewCredential(request.user.clone().into(), request.rp.clone()),
+    );
+
+    let mut authenticator = Authenticator::new(
+        Aaguid::new_empty(),
+        shared_store.clone(),
+        user_mock,
+        AvailableBackend,
+    );
+
+    authenticator
+        .make_credential(request)
+        .await
+        .expect("error happened while trying to make a new credential");
+
+    let mut store = shared_store.lock().await;
+
+    let Some(passkey) = store.take() else {
+        panic!("Did not create a key")
+    };
+
+    let key = passkey.key;
+
+    assert_eq!(
+        key.alg,
+        Some(RegisteredLabelWithPrivate::Assigned(iana::Algorithm::ES256))
+    )
 }
