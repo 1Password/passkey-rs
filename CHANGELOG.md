@@ -3,6 +3,7 @@
 ## Unreleased
 
 * Only add `rust-crypto` dependencies when `rust-crypto` feature flag is selected ([#129](https://github.com/1Password/passkey-rs/pull/129))
+* Fix passkey labeling based on requested algorithm ([#141](https://github.com/1Password/passkey-rs/pull/141))
 
 ### public-suffix v0.2.0
 
