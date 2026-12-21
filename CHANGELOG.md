@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-authenticator
+
+* Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
+
 * Only add `rust-crypto` dependencies when `rust-crypto` feature flag is selected ([#129](https://github.com/1Password/passkey-rs/pull/129))
 * Fix passkey labeling based on requested algorithm ([#141](https://github.com/1Password/passkey-rs/pull/141))
 

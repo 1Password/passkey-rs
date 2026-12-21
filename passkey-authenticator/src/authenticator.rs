@@ -99,6 +99,13 @@ pub struct Authenticator<S, U, C> {
     store: S,
     /// Current supported algorithms by the authenticator
     algs: Vec<iana::Algorithm>,
+
+    /// Currently supported, but discouraged algorithms.
+    ///
+    /// These MUST be in [`Self::algs`], but will only be created if the RP doesn't support any other
+    /// algorithm in [`Self::algs`].
+    discouraged_algs: Vec<iana::Algorithm>,
+
     /// Current supported transports that this authenticator can use to communicate.
     ///
     /// Default values are [`webauthn::AuthenticatorTransport::Internal`] and
@@ -136,6 +143,7 @@ where
             aaguid,
             store,
             algs: crypto.enumerate_algorithms(),
+            discouraged_algs: Vec::new(),
             transports: vec![
                 webauthn::AuthenticatorTransport::Internal,
                 webauthn::AuthenticatorTransport::Hybrid,
@@ -176,6 +184,15 @@ where
     /// If the provided list does not intersect with the crypto backend's supported algorithms,
     /// this method will return an error.
     pub fn set_algorithms(&mut self, algs: &[iana::Algorithm]) -> Result<(), Ctap2Error> {
+        let retained = self.backend_supports_algs(algs)?;
+        self.algs = retained;
+        Ok(())
+    }
+
+    fn backend_supports_algs(
+        &self,
+        algs: &[iana::Algorithm],
+    ) -> Result<Vec<iana::Algorithm>, Ctap2Error> {
         // iana::Algorithm doesn't implement hash, so we gotta loop
         let backend_supported = self.crypto.enumerate_algorithms();
         let retained: Vec<_> = algs
@@ -184,9 +201,32 @@ where
             .cloned()
             .collect();
         if retained.is_empty() {
-            return Err(Ctap2Error::UnsupportedAlgorithm);
+            Err(Ctap2Error::UnsupportedAlgorithm)
+        } else {
+            Ok(retained)
         }
-        self.algs = retained;
+    }
+
+    /// Set discouraged algorithms,
+    ///
+    /// These algorithms must be available in the authenticator's supported algorithm list,
+    /// but will only be created if the RP only supports one of these algorithms and not any others
+    /// supported by the authenticator.
+    ///
+    /// It is recommended to call this only after [`Self::set_algorithms`] since it will check availability
+    /// of these algorithms by the authenticator, otherwise it will return an error.
+    pub fn set_discouraged_algorithms(
+        &mut self,
+        algs: &[iana::Algorithm],
+    ) -> Result<(), Ctap2Error> {
+        let retained = self.backend_supports_algs(algs)?;
+
+        for alg in retained.as_slice() {
+            if !self.algs.contains(alg) {
+                return Err(Ctap2Error::UnsupportedAlgorithm);
+            }
+        }
+        self.discouraged_algs = retained;
         Ok(())
     }
 
@@ -224,7 +264,7 @@ where
         &self,
         params: &[webauthn::PublicKeyCredentialParameters],
     ) -> Result<iana::Algorithm, Ctap2Error> {
-        let unideal_algs = unideal_algorithms();
+        let unideal_algs = self.discouraged_algs.as_slice();
         let mut retained_unideal_algs = params
             .iter()
             .filter(|param| unideal_algs.contains(&param.alg));
@@ -292,15 +332,6 @@ where
         self.extensions.hmac_secret = Some(ext);
         self
     }
-}
-
-fn unideal_algorithms() -> [iana::Algorithm; 4] {
-    [
-        iana::Algorithm::ES256,
-        iana::Algorithm::ESP256,
-        iana::Algorithm::EdDSA,
-        iana::Algorithm::Ed25519,
-    ]
 }
 
 #[cfg(test)]
