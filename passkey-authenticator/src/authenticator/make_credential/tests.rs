@@ -715,3 +715,110 @@ async fn creates_unideal_algorithm_if_no_other_available() {
         Some(RegisteredLabelWithPrivate::Assigned(iana::Algorithm::ES256))
     )
 }
+
+#[tokio::test]
+async fn make_credential_labels_keys_with_the_chosen_algorithm() {
+    use passkey_crypto::{AvailableSecretKey, PublicKeyT, SecretKeyT};
+
+    for alg in [
+        iana::Algorithm::ES256,
+        iana::Algorithm::ESP256,
+        iana::Algorithm::ES384,
+        iana::Algorithm::ESP384,
+        iana::Algorithm::ES512,
+        iana::Algorithm::ESP512,
+        iana::Algorithm::EdDSA,
+        iana::Algorithm::Ed25519,
+        iana::Algorithm::ML_DSA_44,
+        iana::Algorithm::ML_DSA_65,
+        iana::Algorithm::ML_DSA_87,
+    ] {
+        let shared_store = Arc::new(Mutex::new(None));
+        let mut authenticator = Authenticator::new(
+            Aaguid::new_empty(),
+            shared_store.clone(),
+            MockUserValidationMethod::verified_user(1),
+            AvailableBackend,
+        );
+        let request = Request {
+            pub_key_cred_params: vec![webauthn::PublicKeyCredentialParameters {
+                ty: webauthn::PublicKeyCredentialType::PublicKey,
+                alg,
+            }],
+            ..good_request()
+        };
+
+        let response = authenticator
+            .make_credential(request)
+            .await
+            .unwrap_or_else(|e| panic!("make_credential failed for {alg:?}: {e:?}"));
+
+        let expected = Some(RegisteredLabelWithPrivate::Assigned(alg));
+        let attested_key = response
+            .auth_data
+            .attested_credential_data
+            .expect("missing attested credential data")
+            .key;
+        assert_eq!(
+            attested_key.alg, expected,
+            "attested public key for {alg:?}"
+        );
+
+        let stored_key = shared_store
+            .lock()
+            .await
+            .as_ref()
+            .expect("passkey was not stored")
+            .key
+            .clone();
+        assert_eq!(stored_key.alg, expected, "stored private key for {alg:?}");
+
+        let mut secret = AvailableSecretKey::from_cose_key(&stored_key)
+            .unwrap_or_else(|e| panic!("stored key for {alg:?} is unusable: {e:?}"));
+        let public = secret.public_key();
+        assert_eq!(public.to_cose_key().params, attested_key.params);
+        let signature = secret.sign(b"challenge");
+        public
+            .verify(b"challenge", &signature)
+            .unwrap_or_else(|e| panic!("signature for {alg:?} did not verify: {e:?}"));
+    }
+}
+
+#[tokio::test]
+async fn make_credential_uses_first_supported_algorithm_from_request() {
+    let shared_store = Arc::new(Mutex::new(None));
+    let mut authenticator = Authenticator::new(
+        Aaguid::new_empty(),
+        shared_store.clone(),
+        MockUserValidationMethod::verified_user(1),
+        AvailableBackend,
+    );
+    let request = Request {
+        pub_key_cred_params: [
+            iana::Algorithm::RSAES_OAEP_SHA_256,
+            iana::Algorithm::Ed25519,
+            iana::Algorithm::ES256,
+        ]
+        .into_iter()
+        .map(|alg| webauthn::PublicKeyCredentialParameters {
+            ty: webauthn::PublicKeyCredentialType::PublicKey,
+            alg,
+        })
+        .collect(),
+        ..good_request()
+    };
+
+    let response = authenticator.make_credential(request).await.unwrap();
+
+    let expected = Some(RegisteredLabelWithPrivate::Assigned(
+        iana::Algorithm::Ed25519,
+    ));
+    assert_eq!(
+        response.auth_data.attested_credential_data.unwrap().key.alg,
+        expected
+    );
+    assert_eq!(
+        shared_store.lock().await.as_ref().unwrap().key.alg,
+        expected
+    );
+}
