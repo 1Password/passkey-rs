@@ -649,6 +649,9 @@ async fn ignores_unideal_algorithm_if_above_ideal_algorithm() {
         user_mock,
         AvailableBackend,
     );
+    authenticator
+        .set_discouraged_algorithms(&[iana::Algorithm::ES256, iana::Algorithm::EdDSA])
+        .expect("failed to set discouraged algorithms");
 
     authenticator
         .make_credential(request)
@@ -697,6 +700,9 @@ async fn creates_unideal_algorithm_if_no_other_available() {
         user_mock,
         AvailableBackend,
     );
+    authenticator
+        .set_discouraged_algorithms(&[iana::Algorithm::ES256, iana::Algorithm::EdDSA])
+        .expect("failed to set discouraged algorithms");
 
     authenticator
         .make_credential(request)
