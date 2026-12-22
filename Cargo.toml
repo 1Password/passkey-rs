@@ -24,6 +24,7 @@ categories = ["authentication"]
 
 [workspace.dependencies]
 coset = ">=0.4.2"
+tokio = ">=1.54"
 
 [workspace.lints.clippy]
 as_conversions = "deny"

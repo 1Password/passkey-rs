@@ -17,6 +17,15 @@ development = [
   "tokio-test",
 ]  # Only used for async doctests. Cargo udeps can't check.:
 
+[features]
+default = []
+aws-lc-rs = ["passkey-crypto/aws-lc-rs"]
+linux = ["passkey-authenticator/linux", "passkey-client/linux"]
+rust-crypto = ["passkey-crypto/rust-crypto"]
+windows = ["passkey-client/windows"]
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
 [dependencies]
 passkey-authenticator = { path = "../passkey-authenticator", version = "0.6" }
 passkey-client = { path = "../passkey-client", version = "0.6" }
@@ -35,18 +44,9 @@ passkey-client = { path = "../passkey-client", version = "0.6", features = [
   "tokio",
 ] }
 passkey-crypto = { path = "../passkey-crypto", version = "0.1", features = ["rand"] }
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 tokio-test = "0.4"
 url = "2"
-
-[features]
-default = []
-aws-lc-rs = ["passkey-crypto/aws-lc-rs"]
-linux = ["passkey-authenticator/linux", "passkey-client/linux"]
-rust-crypto = ["passkey-crypto/rust-crypto"]
-windows = ["passkey-client/windows"]
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lints]
 workspace = true
