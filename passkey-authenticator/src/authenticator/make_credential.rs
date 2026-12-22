@@ -106,7 +106,7 @@ where
         //    error.
         let flags = self
             .check_user(
-                UiHint::RequestNewCredential(&input.user.clone().into(), &input.rp),
+                UiHint::RequestNewCredential(&input.user.clone(), &input.rp),
                 &input.options,
             )
             .await?;
@@ -145,8 +145,10 @@ where
             rp_id: input.rp.id.clone(),
             credential_id: credential_id.into(),
             user_handle: is_passkey_rk.then(|| input.user.id.clone()),
-            username: is_passkey_rk.then(|| input.user.name.clone()),
-            user_display_name: is_passkey_rk.then(|| input.user.display_name.clone()),
+            username: is_passkey_rk.then(|| input.user.name.clone()).flatten(),
+            user_display_name: is_passkey_rk
+                .then(|| input.user.display_name.clone())
+                .flatten(),
             counter: self.make_credentials_with_signature_counter.then_some(0),
             extensions: extensions.credential,
         };
@@ -186,7 +188,7 @@ where
 
         // 10
         self.store_mut()
-            .save_credential(passkey, input.user.into(), input.rp, input.options)
+            .save_credential(passkey, input.user, input.rp, input.options)
             .await?;
 
         Ok(response)

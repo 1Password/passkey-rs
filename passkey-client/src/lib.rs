@@ -416,7 +416,7 @@ where
                 id: rp_id.to_owned(),
                 name: Some(request.rp.name),
             },
-            user: request.user,
+            user: request.user.into(),
             pub_key_cred_params,
             exclude_list: request.exclude_credentials,
             extensions: ctap_extensions,

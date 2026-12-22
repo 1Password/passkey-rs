@@ -50,10 +50,11 @@ async fn ensure_attestation_object_compatibility() {
                 id: "webauth.io".to_string(),
                 name: Some("webauthn.io".to_string()),
             },
-            user: webauthn::PublicKeyCredentialUserEntity {
+            user: make_credential::PublicKeyCredentialUserEntity {
                 id: RustCryptoRng::random_vec(16).into(),
-                name: "wendy".to_string(),
-                display_name: "wendy".to_string(),
+                name: Some("wendy".to_string()),
+                display_name: Some("wendy".to_string()),
+                icon_url: None,
             },
             pub_key_cred_params: vec![webauthn::PublicKeyCredentialParameters {
                 ty: webauthn::PublicKeyCredentialType::PublicKey,
