@@ -2,7 +2,7 @@ use crate::rp_id_verifier::tests::TestFetcher;
 
 use super::*;
 use coset::iana;
-use passkey_authenticator::{MemoryStore, MockUserValidationMethod, UserCheck};
+use passkey_authenticator::{MemoryStore, MockUserValidationMethod, StoreInfo, UserCheck};
 use passkey_crypto::{AvailableBackend, AvailableRng, AvailableSha2, rng::RngBackend};
 use passkey_types::{Bytes, ctap2, encoding::try_from_base64url, webauthn::CollectedClientData};
 use serde::Deserialize;
@@ -643,12 +643,63 @@ fn credential_descriptor(len: usize) -> webauthn::PublicKeyCredentialDescriptor 
     }
 }
 
+#[derive(Default)]
+struct MockStoreCredId {
+    inner: MemoryStore,
+}
+
+#[async_trait::async_trait]
+impl CredentialStore for MockStoreCredId {
+    type PasskeyItem = Passkey;
+
+    async fn find_credentials(
+        &self,
+        ids: Option<&[webauthn::PublicKeyCredentialDescriptor]>,
+        rp_id: &str,
+        user_handle: Option<&[u8]>,
+    ) -> Result<Vec<Self::PasskeyItem>, ctap2::StatusCode> {
+        if let Some(ids) = ids {
+            if ids
+                .iter()
+                .any(|cred| cred.id.len() > MAX_CREDENTIAL_ID_LENGTH)
+            {
+                panic!("Max cred ID length wasn't filtered")
+            }
+        }
+        self.inner.find_credentials(ids, rp_id, user_handle).await
+    }
+
+    /// Save the new credential into your store
+    async fn save_credential(
+        &mut self,
+        cred: Passkey,
+        user: ctap2::make_credential::PublicKeyCredentialUserEntity,
+        rp: ctap2::make_credential::PublicKeyCredentialRpEntity,
+        options: ctap2::make_credential::Options,
+    ) -> Result<(), ctap2::StatusCode> {
+        self.inner.save_credential(cred, user, rp, options).await
+    }
+
+    /// Update the credential in your store
+    async fn update_credential(
+        &mut self,
+        cred: &Self::PasskeyItem,
+    ) -> Result<(), ctap2::StatusCode> {
+        self.inner.update_credential(cred).await
+    }
+
+    /// Get information about the store
+    async fn get_info(&self) -> StoreInfo {
+        self.inner.get_info().await
+    }
+}
+
 #[tokio::test]
 async fn register_validates_exclude_credentials_id_length() {
     let auth = Authenticator::new(
         ctap2::Aaguid::new_empty(),
-        MemoryStore::new(),
-        uv_mock_with_creation(1),
+        MockStoreCredId::default(),
+        uv_mock_with_creation(2),
         AvailableBackend,
     );
     let mut client = Client::new(auth);
@@ -664,11 +715,10 @@ async fn register_validates_exclude_credentials_id_length() {
             ..good_credential_creation_options()
         },
     };
-    let res = client
+    client
         .register(&origin, options, DefaultClientData)
         .await
-        .expect_err("registered with a 1024 byte credential ID in exclude_credentials");
-    assert_eq!(res, WebauthnError::CredentialIdTooLong);
+        .expect("Credential ID validation errored rather than filtered");
 
     let options = webauthn::CredentialCreationOptions {
         public_key: webauthn::PublicKeyCredentialCreationOptions {
@@ -686,8 +736,8 @@ async fn register_validates_exclude_credentials_id_length() {
 async fn authenticate_validates_allow_credentials_id_length() {
     let auth = Authenticator::new(
         ctap2::Aaguid::new_empty(),
-        MemoryStore::new(),
-        uv_mock_with_creation(2),
+        MockStoreCredId::default(),
+        uv_mock_with_creation(3),
         AvailableBackend,
     );
     let mut client = Client::new(auth);
@@ -719,11 +769,10 @@ async fn authenticate_validates_allow_credentials_id_length() {
             ..good_credential_request_options(cred.raw_id.clone())
         },
     };
-    let res = client
+    client
         .authenticate(&origin, auth_options, DefaultClientData)
         .await
-        .expect_err("authenticated with a 1024 byte credential ID in allow_credentials");
-    assert_eq!(res, WebauthnError::CredentialIdTooLong);
+        .expect("Failed to filter out credential id exceeding the max length");
 
     let auth_options = webauthn::CredentialRequestOptions {
         public_key: webauthn::PublicKeyCredentialRequestOptions {

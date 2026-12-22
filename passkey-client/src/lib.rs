@@ -101,17 +101,13 @@ const MAX_CREDENTIAL_ID_LENGTH: usize = 1023;
 /// Validate the length of every credential ID in an incoming `exclude_credentials` or
 /// `allow_credentials` list.
 /// <https://w3c.github.io/webauthn/#credential-id>
-fn validate_credential_id_lengths(
-    descriptors: Option<&[webauthn::PublicKeyCredentialDescriptor]>,
-) -> Result<(), WebauthnError> {
-    if descriptors
-        .unwrap_or_default()
-        .iter()
-        .any(|descriptor| descriptor.id.len() > MAX_CREDENTIAL_ID_LENGTH)
-    {
-        return Err(WebauthnError::CredentialIdTooLong);
-    }
-    Ok(())
+fn filter_credential_id_lengths(
+    descriptors: Option<Vec<webauthn::PublicKeyCredentialDescriptor>>,
+) -> Option<Vec<webauthn::PublicKeyCredentialDescriptor>> {
+    descriptors.map(|mut d| {
+        d.retain(|descriptor| descriptor.id.len() < MAX_CREDENTIAL_ID_LENGTH);
+        d
+    })
 }
 
 // Library sets tokio import as optional, timeouts rely on it
@@ -362,7 +358,7 @@ where
 
         // extract inner value of request as there is nothing else of value directly in CredentialCreationOptions
         let request = request.public_key;
-        validate_credential_id_lengths(request.exclude_credentials.as_deref())?;
+        let exclude_credentials = filter_credential_id_lengths(request.exclude_credentials);
         let auth_info = self.authenticator.get_info().await;
 
         let pub_key_cred_params = if request.pub_key_cred_params.is_empty() {
@@ -418,7 +414,7 @@ where
             },
             user: request.user,
             pub_key_cred_params,
-            exclude_list: request.exclude_credentials,
+            exclude_list: exclude_credentials,
             extensions: ctap_extensions,
             options: ctap2::make_credential::Options { rk, up: true, uv },
             pin_auth: None,
@@ -512,8 +508,8 @@ where
         let origin = origin.into();
 
         // extract inner value of request as there is nothing else of value directly in CredentialRequestOptions
-        let request = request.public_key;
-        validate_credential_id_lengths(request.allow_credentials.as_deref())?;
+        let mut request = request.public_key;
+        request.allow_credentials = filter_credential_id_lengths(request.allow_credentials.take());
         let auth_info = self.authenticator().get_info().await;
 
         #[cfg(feature = "tokio")]
