@@ -188,7 +188,7 @@ where
                     id: rp_id.clone(),
                     name: Some(opts.rp.name.clone()),
                 },
-                user: opts.user.clone(),
+                user: opts.user.clone().into(),
                 pub_key_cred_params: matched_params,
                 exclude_list: opts.exclude_credentials.clone(),
                 extensions: None,

@@ -142,10 +142,11 @@ fn deserialize_ignores_unknown_values() {
                 id: "webauthn.io".into(),
                 name: Some("webauthn.io".into())
             },
-            user: webauthn::PublicKeyCredentialUserEntity {
+            user: super::PublicKeyCredentialUserEntity {
                 id: b"webauthnio-test".to_vec().into(),
-                name: "test".into(),
-                display_name: "test".into(),
+                name: Some("test".into()),
+                display_name: Some("test".into()),
+                icon_url: None,
             },
             pub_key_cred_params: vec![
                 webauthn::PublicKeyCredentialParameters {

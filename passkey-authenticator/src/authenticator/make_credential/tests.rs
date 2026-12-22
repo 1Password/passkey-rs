@@ -32,10 +32,11 @@ fn good_request() -> Request {
             id: "future.1password.com".into(),
             name: Some("1password".into()),
         },
-        user: webauthn::PublicKeyCredentialUserEntity {
+        user: PublicKeyCredentialUserEntity {
             id: AvailableRng::random_vec(16).into(),
-            display_name: "wendy".into(),
-            name: "Appleseed".into(),
+            display_name: Some("wendy".into()),
+            name: Some("Appleseed".into()),
+            icon_url: None,
         },
         pub_key_cred_params: vec![webauthn::PublicKeyCredentialParameters {
             ty: webauthn::PublicKeyCredentialType::PublicKey,
@@ -60,7 +61,7 @@ async fn assert_storage_on_success() {
     let shared_store = Arc::new(Mutex::new(MemoryStore::new()));
     let user_mock = MockUserValidationMethod::verified_user_with_hint(
         1,
-        MockUiHint::RequestNewCredential(request.user.clone().into(), request.rp.clone()),
+        MockUiHint::RequestNewCredential(request.user.clone(), request.rp.clone()),
     );
 
     let mut authenticator = Authenticator::new(
@@ -107,7 +108,7 @@ async fn assert_excluded_credentials() {
         1,
         MockUiHint::InformExcludedCredentialFound(passkey.clone()),
     );
-    let expected_user = response.user.clone().into();
+    let expected_user = response.user.clone();
     let expected_rp = response.rp.clone();
     user_mock
         .expect_check_user()
@@ -507,7 +508,7 @@ async fn empty_store_with_exclude_credentials_succeeds() {
     let shared_store = Arc::new(Mutex::new(MemoryStore::new()));
     let user_mock = MockUserValidationMethod::verified_user_with_hint(
         1,
-        MockUiHint::RequestNewCredential(request.user.clone().into(), request.rp.clone()),
+        MockUiHint::RequestNewCredential(request.user.clone(), request.rp.clone()),
     );
 
     let mut authenticator = Authenticator::new(
@@ -538,7 +539,7 @@ async fn empty_exclude_credentials_with_empty_store_succeeds() {
     let shared_store = Arc::new(Mutex::new(MemoryStore::new()));
     let user_mock = MockUserValidationMethod::verified_user_with_hint(
         1,
-        MockUiHint::RequestNewCredential(request.user.clone().into(), request.rp.clone()),
+        MockUiHint::RequestNewCredential(request.user.clone(), request.rp.clone()),
     );
 
     let mut authenticator = Authenticator::new(
@@ -596,7 +597,7 @@ async fn store_with_credentials_not_in_exclude_list_succeeds() {
 
     let user_mock = MockUserValidationMethod::verified_user_with_hint(
         1,
-        MockUiHint::RequestNewCredential(request.user.clone().into(), request.rp.clone()),
+        MockUiHint::RequestNewCredential(request.user.clone(), request.rp.clone()),
     );
 
     let mut authenticator = Authenticator::new(
@@ -639,7 +640,7 @@ async fn ignores_unideal_algorithm_if_above_ideal_algorithm() {
     let shared_store = Arc::new(Mutex::new(None::<Passkey>));
     let user_mock = MockUserValidationMethod::verified_user_with_hint(
         1,
-        MockUiHint::RequestNewCredential(request.user.clone().into(), request.rp.clone()),
+        MockUiHint::RequestNewCredential(request.user.clone(), request.rp.clone()),
     );
 
     let mut authenticator = Authenticator::new(
@@ -687,7 +688,7 @@ async fn creates_unideal_algorithm_if_no_other_available() {
     let shared_store = Arc::new(Mutex::new(None::<Passkey>));
     let user_mock = MockUserValidationMethod::verified_user_with_hint(
         1,
-        MockUiHint::RequestNewCredential(request.user.clone().into(), request.rp.clone()),
+        MockUiHint::RequestNewCredential(request.user.clone(), request.rp.clone()),
     );
 
     let mut authenticator = Authenticator::new(

@@ -132,7 +132,7 @@ async fn authenticator_setup(
             id: rp_id.clone(),
             name: None,
         },
-        user: user_entity,
+        user: user_entity.into(),
         pub_key_cred_params: vec![algorithms_from_rp],
         exclude_list: None,
         extensions: None,
