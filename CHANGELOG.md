@@ -2,13 +2,34 @@
 
 ## Unreleased
 
-### passkey-authenticator
+### passkey v0.7.0
 
-* Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
+- Bump all passkey crate versions to enforce dependencies following advisories ([#156](https://github.com/1Password/passkey-rs/pull/156))
 
-* Only add `rust-crypto` dependencies when `rust-crypto` feature flag is selected ([#129](https://github.com/1Password/passkey-rs/pull/129))
-* Fix passkey labeling based on requested algorithm ([#141](https://github.com/1Password/passkey-rs/pull/141))
-* ⚠ BREAKING: Changed make_credential parameters to accept incomplete user ([#135](https://github.com/1Password/passkey-rs/pull/135))
+### passkey-authenticator v0.7.0
+
+- Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
+- Fix passkey labeling based on requested algorithm ([#141](https://github.com/1Password/passkey-rs/pull/141))
+- Enforce a safe tokio version following [RUSTSEC-2026-0386](https://rustsec.org/advisories/RUSTSEC-2026-0386) advisory ([#155](https://github.com/1Password/passkey-rs/pull/155))
+- ⚠ BREAKING: Changed make_credential parameters to accept incomplete user ([#135](https://github.com/1Password/passkey-rs/pull/135))
+
+### passkey-client v0.6.2
+
+- Validate credential ID length in incoming allow and exclude lists ([#131](https://github.com/1Password/passkey-rs/pull/131))
+  - Soften credential ID validation to filtering out credentials exceeding max length ([#154](https://github.com/1Password/passkey-rs/pull/154))
+- Enforce a safe tokio version following [RUSTSEC-2026-0386](https://rustsec.org/advisories/RUSTSEC-2026-0386) advisory ([#155](https://github.com/1Password/passkey-rs/pull/155))
+
+### passkey-crypto v0.1.3
+
+- Update P521 dependency for advisory [RUSTSEC-2026-0662](https://rustsec.org/advisories/RUSTSEC-2026-0662) ([#148](https://github.com/1Password/passkey-rs/pull/148))
+
+### passkey-transports v0.2.1
+
+- Enforce a safe tokio version following [RUSTSEC-2026-0386](https://rustsec.org/advisories/RUSTSEC-2026-0386) advisory ([#155](https://github.com/1Password/passkey-rs/pull/155))
+
+### passkey-types v0.7.0
+
+- ⚠ BREAKING: Changed make_credential parameters to accept incomplete user ([#135](https://github.com/1Password/passkey-rs/pull/135))
 
 ### public-suffix v0.2.0
 
@@ -19,6 +40,7 @@
 ### passkey-authenticator v0.6.1
 
 - Removed `rust-crypto` dependencies that were added via `passkey-crypto` dependency ([#129](https://github.com/1Password/passkey-rs/pull/129))
+  - Only add `rust-crypto` dependencies when `rust-crypto` feature flag is selected ([#129](https://github.com/1Password/passkey-rs/pull/129))
 - Ignores P256 and Ed25519 if the RP provides other supported algorithms regardless of where they are in the list. ([#146](https://github.com/1Password/passkey-rs/pull/146))
 
 ### passkey-client v0.6.1
@@ -26,11 +48,13 @@
 - Deprecate WebAuthnError::ExceedsMaxLabelLimit variant ([#125](https://github.com/1Password/passkey-rs/pull/125))
 - Relax WebAuthn related origins validations to ignore, instead of error, when too many labels are encountered. ([#125](https://github.com/1Password/passkey-rs/pull/125))
 - Removed `rust-crypto` dependencies that were added via `passkey-crypto` dependency ([#129](https://github.com/1Password/passkey-rs/pull/129))
+  - Only add `rust-crypto` dependencies when `rust-crypto` feature flag is selected ([#129](https://github.com/1Password/passkey-rs/pull/129))
 - `Client::register` and `Client::authenticate` now reject credential IDs longer than 1023 bytes in `exclude_credentials` and `allow_credentials` ([#131](https://github.com/1Password/passkey-rs/pull/131))
 
 ### passkey-types v0.6.1
 
 - Removed `rust-crypto` dependencies that were added via `passkey-crypto` dependency ([#129](https://github.com/1Password/passkey-rs/pull/129))
+  - Only add `rust-crypto` dependencies when `rust-crypto` feature flag is selected ([#129](https://github.com/1Password/passkey-rs/pull/129))
 
 ### passkey-crypto v0.1.2
 
