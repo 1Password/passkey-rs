@@ -1,6 +1,6 @@
 [package]
 name = "passkey-authenticator"
-version = "0.6.1"
+version = "0.7.0"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -23,8 +23,8 @@ async-trait = "0.1"
 ciborium = { version = "0.2" }
 log = "0.4"
 mockall = { version = "0.11", optional = true }
-passkey-crypto = { path = "../passkey-crypto", version = "0.1", default-features = false }
-passkey-transports = { path = "../passkey-transports", version = "0.2", optional = true }
+passkey-crypto = { path = "../passkey-crypto", version = "0.1.3", default-features = false }
+passkey-transports = { path = "../passkey-transports", version = "0.2.1", optional = true }
 passkey-types = { path = "../passkey-types", version = "0.7" }
 tokio = { workspace = true, features = ["macros", "sync"], optional = true }
 

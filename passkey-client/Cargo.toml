@@ -1,6 +1,6 @@
 [package]
 name = "passkey-client"
-version = "0.6.1"
+version = "0.6.2"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -27,8 +27,8 @@ ciborium = "0.2"
 idna = "1"
 mockall = { version = "0.11", optional = true }
 nom = { version = "7", features = ["alloc"], optional = true }
-passkey-authenticator = { path = "../passkey-authenticator", version = "0.6" }
-passkey-crypto = { path = "../passkey-crypto", version = "0.1", default-features = false }
+passkey-authenticator = { path = "../passkey-authenticator", version = "0.7" }
+passkey-crypto = { path = "../passkey-crypto", version = "0.1.3", default-features = false }
 passkey-types = { path = "../passkey-types", version = "0.7" }
 public-suffix = { path = "../public-suffix", version = "0.2" }
 reqwest = { version = "0.12", default-features = false, optional = true }
@@ -43,7 +43,7 @@ windows-sys = { version = ">=0.52.0, <0.62.0", features = ["Win32_Foundation", "
 async-trait = "0.1"
 coset = { workspace = true }
 mockall = { version = "0.11" }
-passkey-authenticator = { path = "../passkey-authenticator", version = "0.6", features = [
+passkey-authenticator = { path = "../passkey-authenticator", version = "0.7", features = [
   "testable",
   "tokio",
 ] }

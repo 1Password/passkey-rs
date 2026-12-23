@@ -1,6 +1,6 @@
 [package]
 name = "passkey"
-version = "0.6.0"
+version = "0.7.0"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -27,15 +27,15 @@ windows = ["passkey-client/windows"]
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-passkey-authenticator = { path = "../passkey-authenticator", version = "0.6" }
-passkey-client = { path = "../passkey-client", version = "0.6" }
-passkey-crypto = { path = "../passkey-crypto", version = "0.1", default-features = false }
-passkey-transports = { path = "../passkey-transports", version = "0.2" }
+passkey-authenticator = { path = "../passkey-authenticator", version = "0.7.0" }
+passkey-client = { path = "../passkey-client", version = "0.6.1" }
+passkey-crypto = { path = "../passkey-crypto", version = "0.1.3", default-features = false }
+passkey-transports = { path = "../passkey-transports", version = "0.2.1" }
 passkey-types = { path = "../passkey-types", version = "0.7" }
 
 [dev-dependencies]
 async-trait = "0.1"
-passkey-authenticator = { path = "../passkey-authenticator", version = "0.6", features = [
+passkey-authenticator = { path = "../passkey-authenticator", version = "0.7", features = [
   "testable",
   "tokio",
 ] }
