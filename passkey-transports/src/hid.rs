@@ -153,9 +153,12 @@ impl InitHeader {
 
         let payload_len = u16::from_be_bytes(payload_len_bytes.try_into().unwrap()).into();
         let data = if payload_len > Self::MAX_PAYLOAD_SIZE {
+            if data.len() < Self::MAX_PAYLOAD_SIZE {
+                return Err(());
+            }
             data
         } else {
-            &data[..payload_len]
+            data.get(..payload_len).ok_or(())?
         };
         Ok((
             Self {
@@ -306,6 +309,8 @@ enum ExtensionError {
     OutOfSequence,
     /// Packet is not of the same channel ID as the current message
     WrongChannel,
+    /// Packet is shorter than the part of the payload it should carry
+    Truncated,
 }
 
 /// Error occuring when trying to create a new message to send to a client
@@ -445,9 +450,12 @@ impl Message {
         }
 
         if header.seq == self.sequence {
-            self.sequence += 1;
             let remaining_bytes = self.payload_len - self.payload.len();
             const MAX_CONT_PACKET_LEN: usize = MAX_PACKET_SIZE - ContHeader::HEADER_SIZE;
+            if data.len() < remaining_bytes.min(MAX_CONT_PACKET_LEN) {
+                return Err(ExtensionError::Truncated);
+            }
+            self.sequence += 1;
             if remaining_bytes <= MAX_CONT_PACKET_LEN {
                 self.payload.extend_from_slice(&data[..remaining_bytes]);
                 Ok(true)
@@ -497,5 +505,33 @@ impl ChannelHandler {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn handle_packet_ignores_truncated_packets() {
+        let data = [0xAB; 100];
+        let packets = Message::new(1, Command::Cbor, &data)
+            .unwrap()
+            .encode_packets()
+            .0;
+        let mut handler = ChannelHandler::default();
+
+        // An initialization packet that is shorter than its payload.
+        assert!(handler.handle_packet(&packets[0][..20]).is_none());
+
+        // A continuation packet that is shorter than what is still missing.
+        assert!(handler.handle_packet(&packets[0]).is_none());
+        assert!(handler.handle_packet(&packets[1][..20]).is_none());
+
+        // The message can still be completed by the whole packet.
+        let message = handler
+            .handle_packet(&packets[1])
+            .expect("message was not reassembled");
+        assert_eq!(message.payload, data);
     }
 }

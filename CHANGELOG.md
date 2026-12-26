@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-transports
+
+* `ChannelHandler::handle_packet` ignores truncated packets instead of panicking ([#158](https://github.com/1Password/passkey-rs/pull/158))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
