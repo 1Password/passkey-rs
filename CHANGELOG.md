@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-types
+
+* Accept `null` for `timeout` and `requireResidentKey` instead of failing deserialization ([#160](https://github.com/1Password/passkey-rs/pull/160))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
