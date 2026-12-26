@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-transports
+
+* `Message::new` accepts the maximum CTAPHID payload of 7609 bytes ([#159](https://github.com/1Password/passkey-rs/pull/159))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
