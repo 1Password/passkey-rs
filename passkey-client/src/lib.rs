@@ -105,7 +105,7 @@ fn filter_credential_id_lengths(
     descriptors: Option<Vec<webauthn::PublicKeyCredentialDescriptor>>,
 ) -> Option<Vec<webauthn::PublicKeyCredentialDescriptor>> {
     descriptors.map(|mut d| {
-        d.retain(|descriptor| descriptor.id.len() < MAX_CREDENTIAL_ID_LENGTH);
+        d.retain(|descriptor| descriptor.id.len() <= MAX_CREDENTIAL_ID_LENGTH);
         d
     })
 }
@@ -509,6 +509,10 @@ where
 
         // extract inner value of request as there is nothing else of value directly in CredentialRequestOptions
         let mut request = request.public_key;
+        let has_allow_credentials = request
+            .allow_credentials
+            .as_ref()
+            .is_some_and(|list| !list.is_empty());
         request.allow_credentials = filter_credential_id_lengths(request.allow_credentials.take());
         let auth_info = self.authenticator().get_info().await;
 
@@ -525,6 +529,17 @@ where
             .rp_id_verifier
             .assert_domain(&origin, request.rp_id.as_deref())
             .await?;
+
+        // The authenticator treats an empty allow list as "any credential for this RP", so a
+        // list that was filtered down to nothing must not be passed on.
+        if has_allow_credentials
+            && request
+                .allow_credentials
+                .as_ref()
+                .is_some_and(Vec::is_empty)
+        {
+            return Err(WebauthnError::CredentialNotFound);
+        }
 
         let (client_data_json, client_data_json_hash) = build_client_data(
             &client_data,
