@@ -785,3 +785,48 @@ async fn authenticate_validates_allow_credentials_id_length() {
         .await
         .expect("failed to authenticate with a 1023 byte credential ID in allow_credentials");
 }
+
+#[tokio::test]
+async fn authenticate_accepts_a_max_length_credential_id() {
+    let mut user = MockUserValidationMethod::new();
+    user.expect_is_verification_enabled()
+        .returning(|| Some(true));
+    user.expect_is_presence_enabled().returning(|| true);
+    user.expect_check_user().returning(|_, _, _| {
+        Ok(UserCheck {
+            presence: true,
+            verification: true,
+        })
+    });
+    let auth = Authenticator::new(
+        ctap2::Aaguid::new_empty(),
+        None::<Passkey>,
+        user,
+        AvailableBackend,
+    );
+    let mut client = Client::new(auth);
+    let origin = Url::parse("https://future.1password.com").unwrap();
+    let options = webauthn::CredentialCreationOptions {
+        public_key: good_credential_creation_options(),
+    };
+    let cred = client
+        .register(&origin, options, DefaultClientData)
+        .await
+        .expect("failed to register with options");
+
+    // A descriptor at the limit must reach the authenticator, which does not hold it.
+    // An oversized one is filtered, which must not turn the list into "any credential".
+    for len in [1023, 1024] {
+        let auth_options = webauthn::CredentialRequestOptions {
+            public_key: webauthn::PublicKeyCredentialRequestOptions {
+                allow_credentials: Some(vec![credential_descriptor(len)]),
+                ..good_credential_request_options(cred.raw_id.clone())
+            },
+        };
+        let err = client
+            .authenticate(&origin, auth_options, DefaultClientData)
+            .await
+            .expect_err("Authenticated with a credential that was not in allow_credentials");
+        assert_eq!(err, WebauthnError::CredentialNotFound, "length {len}");
+    }
+}

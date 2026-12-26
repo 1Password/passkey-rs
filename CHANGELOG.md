@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-client
+
+* `Client::authenticate` no longer drops 1023 byte credential IDs, and returns `CredentialNotFound` instead of allowing any credential when every entry in `allow_credentials` is filtered out ([#157](https://github.com/1Password/passkey-rs/pull/157))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
