@@ -216,8 +216,16 @@ pub(crate) fn maybe_stringified_num<'de, D>(de: D) -> Result<Option<u32>, D::Err
 where
     D: Deserializer<'de>,
 {
-    de.deserialize_any(StringOrNum(std::marker::PhantomData))
-        .map(Some)
+    struct StringifiedNum(u32);
+
+    impl<'de> Deserialize<'de> for StringifiedNum {
+        fn deserialize<D: Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+            de.deserialize_any(StringOrNum(std::marker::PhantomData))
+                .map(Self)
+        }
+    }
+
+    Ok(Option::<StringifiedNum>::deserialize(de)?.map(|num| num.0))
 }
 
 /// Deserializes an i64 that may be stringified (e.g., "-7" instead of -7).
@@ -266,7 +274,15 @@ pub(crate) fn maybe_stringified_bool<'de, D>(de: D) -> Result<bool, D::Error>
 where
     D: Deserializer<'de>,
 {
-    de.deserialize_any(StringOrBool)
+    struct StringifiedBool(bool);
+
+    impl<'de> Deserialize<'de> for StringifiedBool {
+        fn deserialize<D: Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+            de.deserialize_any(StringOrBool).map(Self)
+        }
+    }
+
+    Ok(Option::<StringifiedBool>::deserialize(de)?.is_some_and(|value| value.0))
 }
 
 #[cfg(test)]

@@ -659,3 +659,21 @@ fn pub_key_cred_params_extra_fields_ignored() {
     let result: CredentialCreationOptions = serde_json::from_str(json).unwrap();
     assert_eq!(result.public_key.pub_key_cred_params.len(), 1);
 }
+
+#[test]
+fn null_timeout_and_require_resident_key_are_treated_as_absent() {
+    let json = r#"{
+        "publicKey": {
+            "challenge": "dGVzdA==",
+            "pubKeyCredParams": [],
+            "timeout": null,
+            "authenticatorSelection": { "requireResidentKey": null },
+            "rp": { "id": "test.com", "name": "test" },
+            "user": { "displayName": "test", "id": "dGVzdA==", "name": "test" }
+        }
+    }"#;
+    let result: CredentialCreationOptions = serde_json::from_str(json).unwrap();
+    assert_eq!(result.public_key.timeout, None);
+    let selection = result.public_key.authenticator_selection.unwrap();
+    assert!(!selection.require_resident_key);
+}
