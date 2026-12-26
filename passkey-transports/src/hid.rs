@@ -323,8 +323,8 @@ impl Message {
             return Err(CreationError::PayloadTooBig);
         }
         let rest = data.len().saturating_sub(InitHeader::MAX_PAYLOAD_SIZE);
-        // +1 in case of the being a last packet that is not full
-        if rest > 0 && rest / ContHeader::MAX_PAYLOAD_SIZE + 1 > 128 {
+        // Rounded up in case the last packet is not full
+        if rest.div_ceil(ContHeader::MAX_PAYLOAD_SIZE) > 128 {
             return Err(CreationError::PayloadTooBig);
         }
         Ok(Self {
@@ -497,5 +497,30 @@ impl ChannelHandler {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn message_accepts_the_largest_ctaphid_payload() {
+        // One initialization packet and 128 continuation packets.
+        let max = InitHeader::MAX_PAYLOAD_SIZE + 128 * ContHeader::MAX_PAYLOAD_SIZE;
+        let data: Vec<u8> = (0..=u8::MAX).cycle().take(max).collect();
+
+        let message = Message::new(1, Command::Cbor, &data).expect("7609 bytes is allowed");
+        let packets = message.encode_packets().0;
+        assert_eq!(packets.len(), 129);
+
+        let mut handler = ChannelHandler::default();
+        let received = packets
+            .iter()
+            .find_map(|packet| handler.handle_packet(packet))
+            .expect("message was not reassembled");
+        assert_eq!(received.payload, data);
+
+        assert!(Message::new(1, Command::Cbor, &vec![0; max + 1]).is_err());
     }
 }
