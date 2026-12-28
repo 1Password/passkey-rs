@@ -24,3 +24,10 @@ fn deserialization_should_fail() {
     serde_json::from_str::<HashMap<&str, Bytes>>(json)
         .expect_err("did not give an error as expected.");
 }
+
+#[test]
+fn declared_sequence_length_is_not_trusted() {
+    // A CBOR array header that declares 2^64 - 1 elements without providing any.
+    let cbor = [0x9b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+    ciborium::from_reader::<Bytes, _>(cbor.as_slice()).expect_err("the array is truncated");
+}

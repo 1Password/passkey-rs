@@ -1,6 +1,9 @@
 use std::ops::{Deref, DerefMut};
 
-use serde::{Deserialize, Deserializer, Serialize, de::Visitor};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{Visitor, value::SeqAccessDeserializer},
+};
 #[cfg(feature = "typeshare")]
 use typeshare::typeshare;
 
@@ -152,15 +155,12 @@ impl<'de> Deserialize<'de> for Bytes {
                     )
                 })
             }
-            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            fn visit_seq<A>(self, seq: A) -> Result<Self::Value, A::Error>
             where
                 A: serde::de::SeqAccess<'de>,
             {
-                let mut buf = Vec::with_capacity(seq.size_hint().unwrap_or_default());
-                while let Some(byte) = seq.next_element()? {
-                    buf.push(byte);
-                }
-                Ok(Bytes(buf))
+                // `Vec` limits how much it allocates based on the untrusted length of the sequence.
+                Vec::deserialize(SeqAccessDeserializer::new(seq)).map(Bytes)
             }
             fn visit_bytes<E>(self, v: &[u8]) -> Result<Self::Value, E>
             where
