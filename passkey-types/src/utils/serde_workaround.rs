@@ -75,15 +75,10 @@ macro_rules! serde_workaround {
                 where
                     E: serde::de::Error,
                 {
-                    let repr: u8 = value.try_into().map_err(|_| {
-                        E::invalid_value(serde::de::Unexpected::Bytes(value.to_ne_bytes().as_slice()), &format!(
-                            "Descriminant of value {} too big to be an identifier",
-                            value
-                        ).as_str())
-                    })?;
-                    self.visit_u8(repr)
+                    u8::try_from(value).map_or(Ok(Ident::Unknown), |repr| self.visit_u8(repr))
                 }
                 delegate_visit_to_u8!{
+                    visit_i64: i64,
                     visit_u64: u64,
                     visit_u32: u32,
                     visit_u16: u16,
@@ -233,13 +228,8 @@ macro_rules! delegate_visit_to_u8 {
             where
                 E: serde::de::Error,
             {
-                let repr: u8 = value.try_into().map_err(|_| {
-                    E::invalid_value(serde::de::Unexpected::Unsigned(value.into()), &format!(
-                        "Descriminant of value {} too big to be an identifier",
-                        value
-                    ).as_str())
-                })?;
-                self.visit_u8(repr)
+                // No field has an identifier outside of the `u8` range.
+                u8::try_from(value).map_or(Ok(Ident::Unknown), |repr| self.visit_u8(repr))
             }
         )*
     };

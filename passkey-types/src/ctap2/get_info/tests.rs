@@ -132,3 +132,29 @@ fn unknown_transports_gets_ignored() {
 
     assert_eq!(expected, deserialized);
 }
+
+#[test]
+fn unknown_keys_are_ignored() {
+    let cbor = cbor!({
+        1 => ["FIDO_2_0"],
+        3 => ciborium::Value::Bytes(vec![0; 16]),
+        0x7f => true,
+        256 => true,
+        u64::MAX => true,
+        (-1) => true,
+        "unknown" => true,
+    })
+    .unwrap();
+    let mut serialized = Vec::new();
+    ciborium::ser::into_writer(&cbor, &mut serialized).unwrap();
+
+    let deserialized: Response = ciborium::de::from_reader(serialized.as_slice()).unwrap();
+    assert_eq!(
+        deserialized,
+        Response {
+            versions: vec![Version::FIDO_2_0],
+            aaguid: Aaguid::new_empty(),
+            ..Default::default()
+        }
+    );
+}
