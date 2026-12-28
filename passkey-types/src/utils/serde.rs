@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use serde::{
     Deserialize, Deserializer,
-    de::{Error, Visitor},
+    de::{Error, IgnoredAny, Visitor},
 };
 
 /// Many fields in the webauthn spec have the following wording.
@@ -17,78 +17,50 @@ where
     D: Deserializer<'de>,
     T: Deserialize<'de> + Default,
 {
-    Ok(T::deserialize(de).unwrap_or_default())
+    Ok(PossiblyUnknown::deserialize(de)?
+        .known()
+        .unwrap_or_default())
 }
 
-#[derive(Debug, Default)]
+/// A value which might not be a valid `T`.
+///
+/// `untagged` buffers the value, so one that is not a `T` is still read to its end. Deserializing `T`
+/// directly would fail part way through it and break the parsing of everything that follows.
+#[derive(Deserialize)]
+#[serde(untagged)]
 enum PossiblyUnknown<T> {
-    Some(T),
-    #[default]
-    None,
+    Known(T),
+    Unknown(IgnoredAny),
 }
 
-impl<'de, T> Deserialize<'de> for PossiblyUnknown<T>
-where
-    T: Deserialize<'de>,
-{
-    fn deserialize<D>(de: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        Ok(match T::deserialize(de) {
-            Ok(val) => Self::Some(val),
-            Err(_) => Self::None,
-        })
+impl<T> PossiblyUnknown<T> {
+    fn known(self) -> Option<T> {
+        match self {
+            Self::Known(val) => Some(val),
+            Self::Unknown(_) => None,
+        }
     }
 }
 
 pub(crate) fn ignore_unknown_opt_vec<'de, D, T>(de: D) -> Result<Option<Vec<T>>, D::Error>
 where
     D: Deserializer<'de>,
-    T: Deserialize<'de> + std::fmt::Debug,
+    T: Deserialize<'de>,
 {
-    struct IgnoreUnknown<T>(std::marker::PhantomData<T>);
-
-    impl<'d, T> Visitor<'d> for IgnoreUnknown<T>
-    where
-        T: Deserialize<'d> + std::fmt::Debug,
-    {
-        type Value = Option<Vec<T>>;
-
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            write!(f, "a list of types")
-        }
-
-        fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
-        where
-            A: serde::de::SeqAccess<'d>,
-        {
-            let mut array = Vec::with_capacity(seq.size_hint().unwrap_or_default());
-            while let Some(elem) = seq.next_element::<PossiblyUnknown<T>>()? {
-                if let PossiblyUnknown::Some(elem) = elem {
-                    array.push(elem)
-                }
-            }
-            Ok(Some(array))
-        }
-        fn visit_none<E>(self) -> Result<Self::Value, E>
-        where
-            E: Error,
-        {
-            Ok(None)
-        }
-    }
-
-    // TODO: This is a temporary workaround until windows sends us the correct type in CredentialDescriptor::transport
-    Ok(de
-        .deserialize_seq(IgnoreUnknown(std::marker::PhantomData))
-        .unwrap_or_default())
+    // TODO: Ignoring a value that is not a list is a temporary workaround until windows sends us
+    // the correct type in CredentialDescriptor::transport
+    let list: Option<Vec<PossiblyUnknown<T>>> = ignore_unknown(de)?;
+    Ok(list.map(|list| {
+        list.into_iter()
+            .filter_map(PossiblyUnknown::known)
+            .collect()
+    }))
 }
 
 pub(crate) fn ignore_unknown_vec<'de, D, T>(de: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
-    T: Deserialize<'de> + std::fmt::Debug,
+    T: Deserialize<'de>,
 {
     ignore_unknown_opt_vec(de)
         .and_then(|opt| opt.ok_or_else(|| D::Error::custom("Expected a list of types")))
