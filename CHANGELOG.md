@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-client
+
+* `clientDataJSON.origin` only contains the scheme, host and port when the given URL has a path, query or credentials ([#164](https://github.com/1Password/passkey-rs/pull/164))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
