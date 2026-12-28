@@ -224,3 +224,24 @@ fn test_attested_credential_data() {
     assert_eq!(&[0, 8], &bytes[16..18]);
     assert_eq!(cred_id, bytes[18..26]);
 }
+
+#[test]
+fn empty_credential_id_round_trip() {
+    let key = CoseKeyBuilder::new_ec2_pub_key(
+        coset::iana::EllipticCurve::P_256,
+        vec![1; 32],
+        vec![2; 32],
+    )
+    .algorithm(coset::iana::Algorithm::ES256)
+    .build();
+    let data = [0; 32]
+        .into_iter()
+        .chain([Flags::AT.into()])
+        // counter, AAGUID and a credential ID length of 0
+        .chain([0; 4 + 16 + 2])
+        .chain(key.to_vec().unwrap())
+        .collect::<Vec<u8>>();
+
+    let auth_data = AuthenticatorData::from_slice(&data).unwrap();
+    assert_eq!(auth_data.to_vec(), data);
+}

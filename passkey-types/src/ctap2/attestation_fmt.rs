@@ -361,7 +361,11 @@ impl Iterator for AttestedCredentialDataIterator {
             AttestedCredentialDataIteratorState::CredIdLen(x) => {
                 debug_assert!(x < 2);
                 if x == 1 {
-                    self.state = AttestedCredentialDataIteratorState::CredId(0);
+                    self.state = if self.credential_id.is_empty() {
+                        AttestedCredentialDataIteratorState::CoseKey(0)
+                    } else {
+                        AttestedCredentialDataIteratorState::CredId(0)
+                    };
                 } else {
                     self.state = AttestedCredentialDataIteratorState::CredIdLen(x + 1);
                 }
