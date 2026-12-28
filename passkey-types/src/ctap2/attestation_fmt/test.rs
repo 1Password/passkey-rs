@@ -245,3 +245,17 @@ fn empty_credential_id_round_trip() {
     let auth_data = AuthenticatorData::from_slice(&data).unwrap();
     assert_eq!(auth_data.to_vec(), data);
 }
+
+#[test]
+fn extensions_must_be_a_map() {
+    let with_extensions = |cbor: &[u8]| {
+        let data = [&[0; 32], [Flags::ED.into()].as_slice(), &[0; 4], cbor].concat();
+        AuthenticatorData::from_slice(&data)
+    };
+
+    // The integer 5
+    with_extensions(&[0x05]).expect_err("extensions are not a map");
+    // An empty map
+    let auth_data = with_extensions(&[0xa0]).unwrap();
+    assert_eq!(auth_data.extensions, Some(Value::Map(vec![])));
+}

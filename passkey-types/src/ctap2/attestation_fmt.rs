@@ -185,6 +185,9 @@ impl AuthenticatorData {
             .contains(Flags::ED)
             .then(|| ciborium::de::from_reader(&mut managed_reader).map_err(io_error))
             .transpose()?;
+        if extensions.as_ref().is_some_and(|ext: &Value| !ext.is_map()) {
+            return Err(coset::CoseError::UnexpectedItem("non-map", "map"));
+        }
 
         // SAFETY: These unwraps are safe since these variables are created using `split_at` which
         // creates slices of specific size.
