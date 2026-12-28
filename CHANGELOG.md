@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-types
+
+* Unknown values with an unexpected JSON or CBOR type, such as `"userVerification": null`, are now ignored instead of failing the whole message. Related origins that are not valid URLs are ignored too ([#161](https://github.com/1Password/passkey-rs/pull/161))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
