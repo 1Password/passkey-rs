@@ -195,7 +195,7 @@ where
         };
 
         let well_known_url = Url::parse(&format!("https://{rp_id}/.well-known/webauthn"))
-            .expect("Building well_known_url unexpectedly failed");
+            .map_err(|_| WebauthnError::InvalidRpId)?;
 
         let RelatedOriginResponse { payload, final_url } =
             fetcher.fetch_related_origins(well_known_url).await?;

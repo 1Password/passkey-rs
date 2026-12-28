@@ -303,3 +303,21 @@ async fn assert_domain_rejects_non_dot_boundary_rp_id() {
         "evil-1password.com must not pass validation for rp_id 1password.com"
     );
 }
+
+#[tokio::test]
+async fn rp_id_that_is_not_a_valid_host_doesnt_panic() {
+    let verifier = RpIdVerifier::new(DEFAULT_PROVIDER, Some(TestFetcher::default()));
+
+    for rp_id in [
+        "exa mple.com",
+        "[.com",
+        "example<.com",
+        "example.com:port.com",
+    ] {
+        let should_error = verifier
+            .validate_related_origins(rp_id, "1password.ca")
+            .await
+            .expect_err("RP ID is not a valid host");
+        assert_eq!(should_error, WebauthnError::InvalidRpId, "{rp_id}");
+    }
+}
