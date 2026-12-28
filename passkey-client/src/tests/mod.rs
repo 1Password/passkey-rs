@@ -785,3 +785,20 @@ async fn authenticate_validates_allow_credentials_id_length() {
         .await
         .expect("failed to authenticate with a 1023 byte credential ID in allow_credentials");
 }
+
+#[test]
+fn web_origin_only_contains_scheme_host_and_port() {
+    for (url, expected) in [
+        ("https://example.com", "https://example.com"),
+        ("https://example.com:443/", "https://example.com"),
+        ("https://example.com:8443/", "https://example.com:8443"),
+        (
+            "https://user:pass@example.com/login?next=/#form",
+            "https://example.com",
+        ),
+        ("tauri://localhost/", "tauri://localhost"),
+    ] {
+        let origin = Origin::from(Url::parse(url).unwrap());
+        assert_eq!(origin.to_string(), expected, "{url}");
+    }
+}

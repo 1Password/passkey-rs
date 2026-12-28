@@ -244,7 +244,11 @@ impl<'a> From<&'a Url> for Origin<'a> {
 impl Display for Origin<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Origin::Web(url) => write!(f, "{}", url.as_str().trim_end_matches('/')),
+            Origin::Web(url) => match url.origin() {
+                origin @ url::Origin::Tuple(..) => f.write_str(&origin.ascii_serialization()),
+                // Would be serialized as `null`, which loses the scheme of custom app origins.
+                url::Origin::Opaque(_) => f.write_str(url.as_str().trim_end_matches('/')),
+            },
             #[cfg(feature = "android-asset-validation")]
             Origin::Android(target_link) => {
                 write!(
