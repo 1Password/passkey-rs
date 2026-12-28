@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-client
+
+* `RpIdVerifier` returns `InvalidRpId` instead of panicking when validating related origins for an RP ID that is not a valid host ([#166](https://github.com/1Password/passkey-rs/pull/166))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
