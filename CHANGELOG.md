@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-types
+
+* Deserializing `Bytes` from a sequence no longer allocates its declared length up front, which could panic or abort ([#162](https://github.com/1Password/passkey-rs/pull/162))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
