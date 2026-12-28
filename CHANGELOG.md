@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-types
+
+* CTAP messages with negative map keys or keys above 255 are no longer rejected ([#165](https://github.com/1Password/passkey-rs/pull/165))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
