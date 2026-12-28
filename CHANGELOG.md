@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-types
+
+* `AuthenticatorData` with an empty credential ID can be encoded without panicking, and extension data that is not a map is rejected ([#163](https://github.com/1Password/passkey-rs/pull/163))
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))

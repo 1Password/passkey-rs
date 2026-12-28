@@ -185,6 +185,9 @@ impl AuthenticatorData {
             .contains(Flags::ED)
             .then(|| ciborium::de::from_reader(&mut managed_reader).map_err(io_error))
             .transpose()?;
+        if extensions.as_ref().is_some_and(|ext: &Value| !ext.is_map()) {
+            return Err(coset::CoseError::UnexpectedItem("non-map", "map"));
+        }
 
         // SAFETY: These unwraps are safe since these variables are created using `split_at` which
         // creates slices of specific size.
@@ -361,7 +364,11 @@ impl Iterator for AttestedCredentialDataIterator {
             AttestedCredentialDataIteratorState::CredIdLen(x) => {
                 debug_assert!(x < 2);
                 if x == 1 {
-                    self.state = AttestedCredentialDataIteratorState::CredId(0);
+                    self.state = if self.credential_id.is_empty() {
+                        AttestedCredentialDataIteratorState::CoseKey(0)
+                    } else {
+                        AttestedCredentialDataIteratorState::CredId(0)
+                    };
                 } else {
                     self.state = AttestedCredentialDataIteratorState::CredIdLen(x + 1);
                 }
