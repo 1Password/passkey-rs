@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### passkey-client
+
+* A `userVerification` of `preferred` no longer fails with `UnsupportedOption` on authenticators that can't verify the user
+
 ### passkey-authenticator
 
 * Allow the authenticator to configure discouraged algorithms ([#153](https://github.com/1Password/passkey-rs/pull/153))
