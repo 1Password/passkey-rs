@@ -4,7 +4,7 @@
 
 ### passkey-client
 
-* A `userVerification` of `preferred` no longer fails with `UnsupportedOption` on authenticators that can't verify the user
+* A `userVerification` of `preferred` no longer fails with `UnsupportedOption` on authenticators that can't verify the user ([#169](https://github.com/1Password/passkey-rs/pull/169))
 
 ### passkey-authenticator
 
