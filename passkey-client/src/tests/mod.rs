@@ -785,3 +785,53 @@ async fn authenticate_validates_allow_credentials_id_length() {
         .await
         .expect("failed to authenticate with a 1023 byte credential ID in allow_credentials");
 }
+
+#[tokio::test]
+async fn preferred_uv_is_skipped_when_the_authenticator_cannot_verify() {
+    for enabled in [None, Some(false)] {
+        let mut user_mock = MockUserValidationMethod::new();
+        user_mock
+            .expect_is_verification_enabled()
+            .returning(move || enabled);
+        user_mock.expect_is_presence_enabled().returning(|| true);
+        user_mock
+            .expect_check_user()
+            .with(
+                mockall::predicate::always(),
+                mockall::predicate::eq(true),
+                mockall::predicate::eq(false),
+            )
+            .returning(|_, _, _| {
+                Ok(UserCheck {
+                    presence: true,
+                    verification: false,
+                })
+            })
+            .times(2);
+        let auth = Authenticator::new(
+            ctap2::Aaguid::new_empty(),
+            MemoryStore::new(),
+            user_mock,
+            AvailableBackend,
+        );
+        let mut client = Client::new(auth);
+        let origin = Url::parse("https://future.1password.com").unwrap();
+
+        // `userVerification` is left at its default, "preferred".
+        let options = webauthn::CredentialCreationOptions {
+            public_key: good_credential_creation_options(),
+        };
+        let cred = client
+            .register(&origin, options, DefaultClientData)
+            .await
+            .expect("registration without user verification");
+
+        let options = webauthn::CredentialRequestOptions {
+            public_key: good_credential_request_options(cred.raw_id),
+        };
+        client
+            .authenticate(&origin, options, DefaultClientData)
+            .await
+            .expect("authentication without user verification");
+    }
+}

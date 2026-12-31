@@ -345,6 +345,12 @@ where
         self
     }
 
+    /// "preferred" must not fail on an authenticator that can't verify the user.
+    fn uv_when_preferred(&self, auth_info: &ctap2::get_info::Response) -> bool {
+        self.uv_when_preferred
+            && auth_info.options.as_ref().and_then(|options| options.uv) == Some(true)
+    }
+
     /// Register a webauthn `request` from the given `origin`.
     ///
     /// Returns either a [`webauthn::CreatedPublicKeyCredential`] on success or some [`WebauthnError`]
@@ -404,7 +410,7 @@ where
             .as_ref()
             .map(|s| s.user_verification)
             .unwrap_or_default();
-        let uv = ctap_uv_option(uv_requirement, self.uv_when_preferred);
+        let uv = ctap_uv_option(uv_requirement, self.uv_when_preferred(&auth_info));
 
         let make_credential_request = ctap2::make_credential::Request {
             client_data_hash: client_data_json_hash.into(),
@@ -536,9 +542,12 @@ where
 
         let ctap_extensions = self.auth_extension_ctap2_input(
             &request,
-            auth_info.extensions.unwrap_or_default().as_slice(),
+            auth_info.extensions.as_deref().unwrap_or_default(),
         )?;
-        let uv = ctap_uv_option(request.user_verification, self.uv_when_preferred);
+        let uv = ctap_uv_option(
+            request.user_verification,
+            self.uv_when_preferred(&auth_info),
+        );
 
         let get_assertion_request = ctap2::get_assertion::Request {
             rp_id: rp_id.to_owned(),
